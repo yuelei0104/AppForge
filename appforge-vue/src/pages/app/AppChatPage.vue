@@ -321,7 +321,11 @@ async function downloadSource() {
       signal: controller.signal,
     })
     // 兼容仅保存在 workspace 版本目录中的应用：旧下载接口没有对应目录时改用源码接口。
-    if (!response.ok) {
+    // 旧接口的部分错误以 HTTP 200 + JSON 返回，因此必须同时确认响应确实是 ZIP。
+    const isZip = (response.headers.get('Content-Type') || '')
+      .toLowerCase()
+      .includes('application/zip')
+    if (!response.ok || !isZip) {
       response = await fetch(sourceUrl, {
         method: 'GET',
         credentials: 'include',
