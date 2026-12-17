@@ -547,34 +547,30 @@ class VueProjectTest {
                         return runtime();
                     }
                 };
-        ReflectionTestUtils.setField(builder, "image", "node:20.19.0-bookworm-slim");
-        ReflectionTestUtils.setField(builder, "npmRegistry", "https://registry.npmmirror.com");
+        ReflectionTestUtils.setField(builder, "image", "appforge-vue-builder:20.19.0");
         try (var task = filled(new ArrayList<>())) {
             assertEquals(runtime(), builder.build(task));
-            assertEquals(2, commands.size());
-            for (var command : commands) {
-                assertEquals(List.of("docker", "run"), command.subList(0, 2));
-                assertTrue(
-                        command.containsAll(
-                                List.of(
-                                        "--read-only",
-                                        "--cap-drop",
-                                        "ALL",
-                                        "--security-opt",
-                                        "no-new-privileges",
-                                        "--memory",
-                                        "512m")));
-                assertTrue(
-                        command.indexOf("--user") < command.indexOf("node:20.19.0-bookworm-slim"));
-            }
-            assertEquals("bridge", commands.get(0).get(commands.get(0).indexOf("--network") + 1));
-            assertTrue(commands.get(0).contains("--ignore-scripts"));
+            assertEquals(1, commands.size());
+            var command = commands.getFirst();
+            assertEquals(List.of("docker", "run"), command.subList(0, 2));
             assertTrue(
-                    commands.get(0).contains("--registry=https://registry.npmmirror.com"));
-            assertEquals("none", commands.get(1).get(commands.get(1).indexOf("--network") + 1));
+                    command.containsAll(
+                            List.of(
+                                    "--read-only",
+                                    "--cap-drop",
+                                    "ALL",
+                                    "--security-opt",
+                                    "no-new-privileges",
+                                    "--memory",
+                                    "512m")));
+            assertEquals("none", command.get(command.indexOf("--network") + 1));
+            assertFalse(command.contains("install"));
+            assertFalse(command.contains("bridge"));
+            assertTrue(
+                    command.indexOf("--user") < command.indexOf("appforge-vue-builder:20.19.0"));
             assertEquals(
                     List.of("npm", "run", "build"),
-                    commands.get(1).subList(commands.get(1).size() - 3, commands.get(1).size()));
+                    command.subList(command.size() - 3, command.size()));
         }
         var missing =
                 new VueProjectBuilder() {
@@ -583,7 +579,7 @@ class VueProjectTest {
                         throw new IOException("no docker");
                     }
                 };
-        ReflectionTestUtils.setField(missing, "image", "node:20.19.0-bookworm-slim");
+        ReflectionTestUtils.setField(missing, "image", "appforge-vue-builder:20.19.0");
         try (var task = filled(new ArrayList<>())) {
             assertEquals(
                     "工程构建服务暂不可用",

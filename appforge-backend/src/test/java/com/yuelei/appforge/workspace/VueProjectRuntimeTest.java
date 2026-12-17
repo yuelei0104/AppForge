@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** 显式启用的外部服务验证，不让普通测试自动调用付费模型或依赖 Docker。 */
 class VueProjectRuntimeTest {
-    private static final String IMAGE = "node:20.19.0-bookworm-slim";
+    private static final String IMAGE = "appforge-vue-builder:20.19.0";
     private final ProxySelector previousProxy = ProxySelector.getDefault();
     private final Authenticator previousAuthenticator = Authenticator.getDefault();
 

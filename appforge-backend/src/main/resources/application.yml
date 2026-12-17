@@ -127,6 +127,8 @@ appforge:
         model-name: ${APPFORGE_OPENAI_MODEL:gpt-4o-mini}
         streaming-max-tokens: ${APPFORGE_OPENAI_STREAMING_MAX_TOKENS:8192}
         platform-api-key: ${APPFORGE_OPENAI_PLATFORM_API_KEY:}
+  vue-build:
+    image: ${APPFORGE_VUE_BUILD_IMAGE:appforge-vue-builder:20.19.0}
 
 management:
   endpoints:

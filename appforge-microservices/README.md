@@ -162,7 +162,11 @@ $env:APPFORGE_MODEL_NAME = "你的账户实际可用的模型名称"
 
 ## 2. 构建与启动服务
 
-先启动 MySQL、Redis 和 Nacos；需要 Vue 工程生成时，还要确认 `docker info` 的 Server 正常。进入仓库根目录后，使用已安装的 Maven：
+先启动 MySQL、Redis 和 Nacos；需要 Vue 工程生成时，还要确认 `docker info` 的 Server 正常，并准备固定构建镜像。进入仓库根目录后，使用已安装的 Maven：
+
+```powershell
+docker build -t appforge-vue-builder:20.19.0 docker/vue-builder
+```
 
 ```powershell
 cd appforge-microservices

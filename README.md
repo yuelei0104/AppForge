@@ -81,7 +81,7 @@ AppForge 面向希望通过自然语言创建网页的用户，提供从需求�
 | 轻量网站 | `multi_file` | HTML、CSS、JavaScript 多文件 | 可用的模型 API |
 | 多页应用 | `vue_project` | 受限的 Vue 工程与构建后的 `dist` | 模型 API、Docker CLI 与运行中的 Docker daemon |
 
-Vue 工程通过受限文件工具读写源码，再由平台固定的 Docker 流水线安装依赖和构建。只有完整源码通过校验且构建成功，才保存新版本并更新预览。模型不能直接执行任意宿主机命令；当前工程模板不支持任意新增依赖。详见 [Vue 工程生成](docs/06-vue-project-generation.md)。
+Vue 工程通过受限文件工具读写源码，再由平台固定的 Docker 流水线和预装依赖的构建镜像离线构建。只有完整源码通过校验且构建成功，才保存新版本并更新预览。模型不能直接执行任意宿主机命令；当前工程模板不支持任意新增依赖。详见 [Vue 工程生成](docs/06-vue-project-generation.md)。
 
 ### 公开作品与精选
 
@@ -151,7 +151,7 @@ SSE 在任务执行期间推送模型文本、工具事件、文件进度与错�
 | 会话与记忆 | Redis、Spring Session、LangChain4j Redis Memory | 保存登录态与应用上下文，为拆分服务共享登录态提供基础 |
 | 本地缓存 | Caffeine | 缓存应用级 AI Service 实例，减少重复创建；缓存淘汰后按需恢复记忆 |
 | 接口治理 | Redisson、Spring AOP、自定义注解 | 按用户、IP 或接口维度限流，复用角色权限校验和异常处理 |
-| 工程执行 | Docker、固定 Node 构建镜像 | 为生成的 Vue 工程提供独立构建环境，限制 CPU、内存、进程数与构建时长 |
+| 工程执行 | Docker、固定 Vue 构建镜像 | 预装依赖并在断网容器中构建生成的 Vue 工程，限制 CPU、内存、进程数与构建时长 |
 | 文档与文件 | Apache Tika、腾讯云 COS、本地文件系统 | 提取文档文本，保存附件和封面，管理源码、版本文件与构建产物 |
 | 网页截图 | Selenium、Chrome、WebDriverManager | 渲染指定版本页面并生成封面，结合队列和重试处理耗时任务 |
 | 服务接口与注册 | Dubbo 3.3.0、Nacos | 提供内部接口与服务注册；迁移中的部分业务仍使用本地调用 |
@@ -172,6 +172,7 @@ SSE 在任务执行期间推送模型文本、工具事件、文件进度与错�
 | `appforge-vue/` | 实际 Vue 前端、API 客户端、页面、组件与 Vitest 测试 |
 | `sql/create_table.sql` | 全新数据库初始化脚本 |
 | `sql/migrations/` | 已有数据库的分阶段升级脚本 |
+| `docker/vue-builder/` | 预装固定 Vue 依赖的构建镜像 |
 | `docs/` | 功能说明、设计、运行边界与验收方法 |
 | `docs/ui-redesign/` | Forge 视觉方案、设计稿与实际界面截图 |
 | `.github/workflows/` | Vue 工程构建及相关回归验证流水线 |
@@ -214,7 +215,13 @@ cd AppForge
 | Docker | 生成 Vue 工程时必需；Windows 使用 Docker Desktop 的 Linux 容器引擎 |
 | Chrome 与 COS | 自动封面截图、真实云存储上传时配置 |
 
-首页默认选择“多页应用”，因此完整体验前先用 `docker info` 确认 Server 可用。暂未准备 Docker 时，可选择“单页站点”或“轻量网站”。
+首页默认选择“多页应用”，因此完整体验前先用 `docker info` 确认 Server 可用，并准备固定构建镜像：
+
+```powershell
+docker build -t appforge-vue-builder:20.19.0 docker/vue-builder
+```
+
+暂未准备 Docker 或构建镜像时，可选择“单页站点”或“轻量网站”。
 
 ### 2. 初始化或升级数据库
 
@@ -309,6 +316,7 @@ $env:APPFORGE_MODEL_BASE_URL = "https://api.deepseek.com"
   $env:APPFORGE_OPENAI_MODEL = "gpt-4o-mini"
   $env:APPFORGE_QWEN_PLATFORM_API_KEY = "千问平台密钥（可选，用于平台兜底）"
   $env:APPFORGE_OPENAI_PLATFORM_API_KEY = "OpenAI 平台密钥（可选，用于平台兜底）"
+  $env:APPFORGE_VUE_BUILD_IMAGE = "appforge-vue-builder:20.19.0"
 ```
 
 这些 `APPFORGE_MODEL_*` 变量由上面的本机 YAML 引用；仅设置变量、不添加对应配置，不会自动覆盖仓库中的模型配置。IDEA 启动请将环境变量写入运行配置。数据库或 Redis 映射到其他主机端口时，同时修改本机 YAML。

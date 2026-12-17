@@ -8,6 +8,7 @@ on:
       - 'appforge-backend/**'
       - 'appforge-vue/**'
       - 'sql/**'
+      - 'docker/**'
       - '.github/workflows/vue-runtime-verification.yml'
   workflow_dispatch:
 
@@ -57,6 +58,8 @@ jobs:
           cache-dependency-path: appforge-backend/pom.xml
       - name: Check real Docker daemon
         run: docker version
+      - name: Build fixed Vue builder image
+        run: docker build -t appforge-vue-builder:20.19.0 docker/vue-builder
       - name: Verify streams, workspace and actual Docker builds
         working-directory: appforge-backend
         run: bash mvnw -B -Dtest=PasswordRecoveryTest,UserAccountSettingsTest,GuardrailPipelineTest,LlmPromptReviewerTest,PromptSafetyInputGuardrailTest,GuardrailAppServiceTest,AppControllerGuardrailTest,VisualEditToolsTest,CoverTaskTest,CoverWorkerTest,CoverHttpTest,CoverChromeTest,CoverMySqlTest,VueBuilderRegistrationTest,VueProjectRuntimeTest,ToolStreamHandlerTest,VueToolStreamingTest,VueToolHttpCancellationTest,LangchainConfigurationTest,NativeCodeCompletionTest,CancellableCodeStreamTest,NativeAssetsTest,NativeSourceDownloadTest,AiCodeGeneratorServiceFactoryTest,AppCreationModeTest,AppWorkspaceTest,AiCodeGeneratorFacadeMemoryTest,AppServiceAccessTest,ChatHistoryIntegrationTest,ChatConversationExtensionsTest,AppMetadataTest,CodeParserTest,VueProjectTest test

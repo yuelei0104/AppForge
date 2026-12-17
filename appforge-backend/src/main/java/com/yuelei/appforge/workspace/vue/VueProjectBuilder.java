@@ -11,14 +11,11 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
-/** 固定的构建流水线在独立容器中执行，不运行模型提供的宿主机命令。 */
+/** 固定的构建流水线在无网络独立容器中执行，不运行模型提供的宿主机命令。 */
 @Component
 public class VueProjectBuilder {
-    @Value("${appforge.vue-build.image:node:20.19.0-bookworm-slim}")
+    @Value("${appforge.vue-build.image:appforge-vue-builder:20.19.0}")
     private String image;
-
-    @Value("${appforge.vue-build.npm-registry:https://registry.npmmirror.com}")
-    private String npmRegistry;
 
     protected Process start(List<String> command, Path log) throws IOException {
         return new ProcessBuilder(command)
@@ -29,25 +26,6 @@ public class VueProjectBuilder {
 
     public Map<String, String> build(ProjectTask task) {
         task.seal();
-        List<String> install =
-                new ArrayList<>(
-                        List.of(
-                                "npm",
-                                "install",
-                                "--ignore-scripts",
-                                "--no-audit",
-                                "--no-fund",
-                                "--package-lock=false"));
-        if (npmRegistry != null && !npmRegistry.isBlank()) {
-            install.add("--registry=" + npmRegistry.trim());
-        }
-        phase(
-                task,
-                "prepare",
-                "准备构建环境",
-                300,
-                "bridge",
-                install);
         phase(task, "build", "构建网站", 180, "none", List.of("npm", "run", "build"));
         return collect(task);
     }
