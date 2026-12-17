@@ -9,9 +9,18 @@ import { validateMarkdownExport } from '@/utils/chatExport'
 import { streamErrorMessage } from '@/utils/guardrail'
 import ChatMemoryModal from '@/components/ChatMemoryModal.vue'
 import GenerationProgress from '@/components/GenerationProgress.vue'
+import GenerationErrorCard from '@/components/GenerationErrorCard.vue'
 import CodeWorkspace from '@/components/CodeWorkspace.vue'
 import { prependHistory, oldestCursor, updateProgress, type ChatMessage } from '@/utils/chatHistory'
-import { stopGeneration, undeployApp, applyFeatured, type AppInfo } from '@/api/workspace'
+import {
+  stopGeneration,
+  undeployApp,
+  applyFeatured,
+  getLatestGenerationError,
+  type AppInfo,
+  type GenerationFailureDetail,
+} from '@/api/workspace'
+import { parseGenerationFailure } from '@/utils/generationError'
 import { generationLabel } from '@/utils/appStatus'
 import { codeGenTypeLabel } from '@/config/codeGenType'
 import VersionHistoryDrawer from '@/components/VersionHistoryDrawer.vue'
@@ -69,6 +78,7 @@ const loginUserStore = useLoginUserStore()
 const appId = computed(() => String(route.params.appId ?? ''))
 const app = ref<AppInfo | null>(null)
 const appLoading = ref(true)
+const generationErrorDetail = ref<GenerationFailureDetail | null>(null)
 const messages = ref<ChatMessage[]>([])
 const historyLoading = ref(false)
 const historyLoaded = ref(false)
@@ -147,7 +157,7 @@ const generationSummary = computed(() => {
       return app.value?.currentVersion
         ? '生成未完成，已有版本仍可查看'
         : '生成未完成，请调整需求后重试'
-    if (app.value?.generationStatus === 'STOPPED') return '已停止生成，不完整的修改未保存'
+    if (app.value?.generationStatus === 'STOPPED') return '已取消生成，不完整的修改未保存'
     if (app.value?.currentVersion) return `已保存版本 v${app.value.currentVersion}`
     return '描述想法，开始你的第一次创作'
   }
@@ -404,6 +414,24 @@ const isGenerating = computed(() => streaming.value || app.value?.generationStat
 let statusTimer: ReturnType<typeof setTimeout> | undefined
 let activeMessage: ChatMessage | null = null
 
+async function loadLatestGenerationError(sequence = loadSequence) {
+  if (!canManage.value) {
+    generationErrorDetail.value = null
+    return
+  }
+  try {
+    const res = await getLatestGenerationError(appId.value)
+    if (sequence !== loadSequence) return
+    const detail = res.data.code === 0 ? parseGenerationFailure(res.data.data) : null
+    // 有些失败（护栏或前置请求失败）不会产生结构化记录。只在记录与当前
+    // 通用错误文本一致时展示卡片，避免重放上一个任务的源码片段。
+    generationErrorDetail.value =
+      detail && app.value?.generationError === detail.message ? detail : null
+  } catch {
+    /* 失败卡片是增强信息；接口临时失败时保留 app.generationError 的通用提示。 */
+  }
+}
+
 async function refreshApp() {
   const sequence = loadSequence
   try {
@@ -446,9 +474,10 @@ async function handleStop() {
     previewLoading.value = false
     if (activeMessage) activeMessage.status = 'stopped'
     if (app.value) app.value.generationStatus = 'STOPPED'
+    generationErrorDetail.value = null
     await refreshApp()
     void loadStatistics()
-    message.info('已停止生成，未保存不完整代码')
+    message.info('已取消生成，未保存不完整代码')
   } catch (error) {
     message.error(error instanceof Error ? error.message : '停止失败，请重试')
   } finally {
@@ -638,6 +667,7 @@ function finishStream(aiMessage: ChatMessage, success: boolean) {
 
   if (success) {
     aiMessage.status = 'done'
+    generationErrorDetail.value = null
     // 版本文件是最终权威，清掉流式事件中的临时内容，避免截断标记残留。
     liveFiles.value = {}
     deletedFiles.value = {}
@@ -656,13 +686,18 @@ function finishStream(aiMessage: ChatMessage, success: boolean) {
   void scrollToBottom()
 }
 
-function failStream(aiMessage: ChatMessage, errorText: string) {
+function failStream(
+  aiMessage: ChatMessage,
+  errorText: string,
+  detail: GenerationFailureDetail | null = null,
+) {
   if (!streaming.value) return
   streaming.value = false
   previewLoading.value = false
   closeStream()
   aiMessage.status = 'error'
   if (!aiMessage.content) aiMessage.content = `❌ ${errorText}`
+  generationErrorDetail.value = detail
   if (app.value) {
     app.value.generationStatus = 'FAILED'
     app.value.generationError = errorText
@@ -776,12 +811,15 @@ function openEventSource(requestId: string, aiMessage: ChatMessage) {
   es.addEventListener('generation-error', (event) => {
     if (eventSource !== es) return
     let errorText = '模型生成失败，请稍后重试'
+    let detail: GenerationFailureDetail | null = null
     try {
-      errorText = streamErrorMessage(JSON.parse((event as MessageEvent).data), errorText)
+      const payload = JSON.parse((event as MessageEvent).data) as { error?: unknown }
+      errorText = streamErrorMessage(payload, errorText)
+      detail = parseGenerationFailure(payload.error)
     } catch {
       /* 保留默认说明 */
     }
-    failStream(aiMessage, errorText)
+    failStream(aiMessage, errorText, detail)
   })
   es.addEventListener('stopped', () => {
     if (eventSource !== es) return
@@ -789,6 +827,7 @@ function openEventSource(requestId: string, aiMessage: ChatMessage) {
     previewLoading.value = false
     aiMessage.status = 'stopped'
     if (app.value) app.value.generationStatus = 'STOPPED'
+    generationErrorDetail.value = null
     closeStream()
     void refreshApp()
     void loadStatistics()
@@ -857,6 +896,7 @@ async function sendMessage(rawMessage: string) {
     status: 'streaming',
   })
   activeMessage = aiMessage
+  generationErrorDetail.value = null
   if (app.value) {
     app.value.generationStatus = 'GENERATING'
     app.value.generationError = ''
@@ -950,6 +990,7 @@ async function loadApp() {
   previewUrl.value = ''
   detailsOpen.value = false
   app.value = null
+  generationErrorDetail.value = null
   messages.value = []
   input.value = ''
   pendingFiles.value = []
@@ -984,6 +1025,9 @@ async function loadApp() {
       }
       // 他人的应用只展示网站，不请求只有创建者/管理员可读的历史。
       if (canManage.value) await initializeHistory(sequence)
+      if (canManage.value && app.value.generationStatus === 'FAILED' && !streaming.value) {
+        void loadLatestGenerationError(sequence)
+      }
     } else if (res.data.code === 40101) {
       message.error('无权访问该应用')
       await router.replace('/noAuth')
@@ -1302,9 +1346,18 @@ onBeforeUnmount(() => {
         预览与代码
       </button>
     </nav>
+    <GenerationErrorCard
+      v-if="generationErrorDetail && app?.generationStatus === 'FAILED'"
+      :error="generationErrorDetail"
+      class="app-chat-page__status"
+    />
     <a-alert
-      v-if="app?.generationError && ['FAILED', 'STOPPED'].includes(app.generationStatus || '')"
-      :message="app.generationError"
+      v-else-if="app?.generationError && ['FAILED', 'STOPPED'].includes(app.generationStatus || '')"
+      :message="
+        app.generationStatus === 'STOPPED'
+          ? '已取消生成，不完整的修改未保存'
+          : app.generationError
+      "
       :type="app.generationStatus === 'FAILED' ? 'error' : 'info'"
       show-icon
       class="app-chat-page__status"
@@ -1431,7 +1484,7 @@ onBeforeUnmount(() => {
                     : 'AI 助手'
                 }}</span>
                 <span>{{ item.time }}</span>
-                <span v-if="item.status === 'stopped'">已停止 · 未保存</span>
+                <span v-if="item.status === 'stopped'">已取消 · 未保存</span>
                 <span v-if="item.status === 'error'">本次未保存</span>
                 <ChatMessageCopyButton
                   :content="item.content"

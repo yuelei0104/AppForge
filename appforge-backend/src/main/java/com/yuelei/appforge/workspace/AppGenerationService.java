@@ -10,6 +10,7 @@ import com.yuelei.appforge.model.enums.CodeGenTypeEnum;
 import com.yuelei.appforge.monitor.MonitorContext;
 import com.yuelei.appforge.monitor.MonitorContextHolder;
 import com.yuelei.appforge.service.AiResponseCacheService;
+import com.yuelei.appforge.workspace.error.*;
 import com.yuelei.appforge.workspace.vue.*;
 
 import jakarta.annotation.Resource;
@@ -42,6 +43,7 @@ public class AppGenerationService {
     @Resource private AiCodeGeneratorFacade generator;
     @Resource private VueProjectRunner projectRunner;
     @Resource private AiResponseCacheService aiResponseCache;
+    @Resource private GenerationErrorService generationErrors;
     private final Map<Long, Job> jobs = new ConcurrentHashMap<>();
 
     private static final class Job {
@@ -52,6 +54,8 @@ public class AppGenerationService {
         ProjectTask project;
         GenerationMode mode;
         AiCredential credential;
+        Long userId;
+        boolean claimed;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -146,6 +150,7 @@ public class AppGenerationService {
         Job job = new Job();
         job.mode = mode;
         job.credential = credential;
+        job.userId = app.getUserId();
         ThrowUtils.throwIf(
                 jobs.putIfAbsent(id, job) != null, ErrorCode.OPERATION_ERROR, "该应用正在生成，请先停止");
         final String request;
@@ -159,6 +164,7 @@ public class AppGenerationService {
                             LocalDateTime.now(),
                             id);
             ThrowUtils.throwIf(changed != 1, ErrorCode.OPERATION_ERROR, "该应用正在生成，请刷新状态");
+            job.claimed = true;
             // 先认领任务再读取上下文，阻止回退/发布与上下文读取之间发生竞争。
             request = context(workspace.requireApp(id), message);
             log.info(
@@ -188,7 +194,8 @@ public class AppGenerationService {
                                 mode);
         } catch (RuntimeException error) {
             jobs.remove(id, job);
-            fail(id, job, error);
+            GenerationFailure failure = fail(id, job, error);
+            if (failure != null) throw new GenerationFailureException(error, failure);
             throw error;
         }
         return Flux.defer(
@@ -239,7 +246,13 @@ public class AppGenerationService {
                         })
                 .takeUntilOther(job.stop.asMono())
                 .concatWith(Mono.defer(() -> finish(app, message, job)))
-                .doOnError(error -> fail(id, job, error))
+                .onErrorMap(
+                        error -> {
+                            GenerationFailure failure = fail(id, job, error);
+                            return failure == null
+                                    ? error
+                                    : new GenerationFailureException(error, failure);
+                        })
                 .doOnCancel(() -> markStopped(id, job))
                 .doFinally(
                         signal -> {
@@ -303,11 +316,36 @@ public class AppGenerationService {
         return false;
     }
 
-    private void fail(long id, Job job, Throwable error) {
-        String state = job.stopped.get() ? "STOPPED" : "FAILED";
+    private GenerationFailure fail(long id, Job job, Throwable error) {
+        boolean stopped = job.stopped.get();
+        GenerationFailure failure = null;
+        if (!stopped && job.claimed) {
+            try {
+                GenerationFailure resolved = GenerationFailureResolver.resolve(error, job.project);
+                if (resolved != null) {
+                    resolved = resolved.withTaskId(job.token);
+                    String rawLog = rawLog(job, error, resolved);
+                    if (generationErrors != null) {
+                        resolved =
+                                generationErrors.persist(
+                                        job.token,
+                                        id,
+                                        job.userId == null ? 0L : job.userId,
+                                        resolved,
+                                        rawLog);
+                    }
+                    failure = resolved;
+                }
+            } catch (RuntimeException diagnosticError) {
+                log.warn("解析或保存生成错误失败 appId={} taskId={}", id, job.token, diagnosticError);
+            }
+        }
+        String state = stopped ? "STOPPED" : "FAILED";
         String reason;
-        if (job.stopped.get()) {
+        if (stopped) {
             reason = "生成已停止";
+        } else if (failure != null) {
+            reason = failure.message();
         } else if (job.project != null
                 && !(error instanceof BusinessException)
                 && (error instanceof GenerationStoppedException || isTimeout(error))) {
@@ -326,7 +364,29 @@ public class AppGenerationService {
                 LocalDateTime.now(),
                 id,
                 job.token);
-        if (!job.stopped.get()) log.warn("应用生成失败 appId={}", id, error);
+        if (!stopped) {
+            if (failure != null)
+                log.warn(
+                        "应用生成失败 appId={} taskId={} category={} code={}",
+                        id,
+                        job.token,
+                        failure.category(),
+                        failure.code());
+            else log.warn("应用生成失败 appId={}", id, error);
+        }
+        return failure;
+    }
+
+    private String rawLog(Job job, Throwable error, GenerationFailure failure) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof BuildFailureException build) return build.rawLog();
+        }
+        if (job.project != null
+                && ("BUILD".equals(failure.stage())
+                        || "ENVIRONMENT".equals(failure.category()))) {
+            return job.project.buildLog();
+        }
+        return null;
     }
 
     private String context(App app, String message) {

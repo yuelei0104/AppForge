@@ -262,6 +262,26 @@ public final class ProjectTask implements AutoCloseable {
         return result;
     }
 
+    /**
+     * 读取本次失败工作区中的源码，仅用于构建错误定位。与工具读取不同，它不检查
+     * 取消或超时，否则超时后的诊断就拿不到本次工作区的代码。
+     */
+    public synchronized String diagnosticSource(String path) {
+        VueProjectFiles.sourcePath(path);
+        return files.get(path);
+    }
+
+    /** 供生成服务在关闭临时目录前保存构建证据。 */
+    public String buildLog() {
+        Path log = root.resolve(".build-build.log");
+        if (!Files.isRegularFile(log)) return null;
+        try {
+            return Files.readString(log, StandardCharsets.UTF_8);
+        } catch (java.io.IOException ignored) {
+            return null;
+        }
+    }
+
     public void cancel() {
         cancelled.set(true);
         var handle = streaming.getAndSet(null);

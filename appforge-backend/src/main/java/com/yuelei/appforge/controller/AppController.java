@@ -19,6 +19,7 @@ import com.yuelei.appforge.ratelimiter.RateLimit;
 import com.yuelei.appforge.ratelimiter.RateLimitType;
 import com.yuelei.appforge.service.*;
 import com.yuelei.appforge.workspace.*;
+import com.yuelei.appforge.workspace.error.*;
 
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,6 +45,7 @@ public class AppController {
     @Resource private UserService userService;
     @Resource private AppWorkspaceService workspace;
     @Resource private ChatTicketService chatTicketService;
+    @Resource private GenerationErrorService generationErrors;
     @Resource
     private PromptSafetyInputGuardrail promptSafetyInputGuardrail =
             new PromptSafetyInputGuardrail();
@@ -162,6 +164,34 @@ public class AppController {
                 .header("Content-Disposition", "attachment; filename=app-" + appId + "-source.zip")
                 .header("Cache-Control", "no-store")
                 .body(new org.springframework.core.io.ByteArrayResource(bytes.toByteArray()));
+    }
+
+    @GetMapping("/generation-error/latest")
+    public BaseResponse<GenerationFailure> latestGenerationError(
+            @RequestParam long appId, HttpServletRequest request) {
+        var app = workspace.requireApp(appId);
+        AppPolicy.manage(app, userService.getLoginUser(request));
+        return ResultUtils.success(generationErrors.latest(appId));
+    }
+
+    @GetMapping("/generation-error/log")
+    public org.springframework.http.ResponseEntity<String> generationErrorLog(
+            @RequestParam long appId, @RequestParam String taskId, HttpServletRequest request) {
+        ThrowUtils.throwIf(
+                taskId == null || !taskId.matches("[A-Za-z0-9_-]{8,64}"),
+                ErrorCode.PARAMS_ERROR,
+                "任务编号无效");
+        var app = workspace.requireApp(appId);
+        AppPolicy.manage(app, userService.getLoginUser(request));
+        String log = generationErrors.fullLog(appId, taskId);
+        ThrowUtils.throwIf(log == null, ErrorCode.NOT_FOUND_ERROR, "构建日志不存在或已过期");
+        return org.springframework.http.ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("text/plain;charset=UTF-8"))
+                .header(
+                        "Content-Disposition",
+                        "attachment; filename=generation-" + taskId + ".log")
+                .header("Cache-Control", "no-store")
+                .body(log);
     }
 
     /**
@@ -296,7 +326,22 @@ public class AppController {
                                             : ErrorCode.SYSTEM_ERROR.getCode();
                             String text = stopped ? "生成已停止" : AppGenerationService.safeError(error);
                             var guardrail = GuardrailErrors.details(error);
+                            var failure =
+                                    error instanceof GenerationFailureException structured
+                                            ? structured.failure()
+                                            : null;
                             try {
+                                Object payload;
+                                if (guardrail != null) {
+                                    payload = guardrail;
+                                } else {
+                                    Map<String, Object> details =
+                                            new java.util.LinkedHashMap<>();
+                                    details.put("c", code);
+                                    details.put("m", text);
+                                    if (failure != null) details.put("error", failure.toMap());
+                                    payload = details;
+                                }
                                 emitter.send(
                                         SseEmitter.event()
                                                 .name(
@@ -307,11 +352,7 @@ public class AppController {
                                                                         : "generation-error")
                                                 .data(
                                                         JSONUtil.toJsonStr(
-                                                                guardrail != null
-                                                                        ? guardrail
-                                                                        : Map.of(
-                                                                                "c", code,
-                                                                                "m", text)),
+                                                                payload),
                                                         MediaType.APPLICATION_JSON));
                                 if (guardrail != null)
                                     emitter.send(SseEmitter.event().name("done").data("{}"));

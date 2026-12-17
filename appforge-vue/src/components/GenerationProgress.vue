@@ -36,7 +36,7 @@ const summary = computed(() => {
     return `正在${labels[runningItem.value.operation] || '处理文件'}`
   }
   if (props.active) return '正在生成第一版'
-  if (props.stopped) return `已停止，保留 ${changedPaths.value} 个文件变更`
+  if (props.stopped) return `本次未完成，保留 ${changedPaths.value} 个文件变更`
   if (!changedPaths.value) return '检查完成，没有文件变更'
   return `已更新 ${changedPaths.value} 个文件`
 })

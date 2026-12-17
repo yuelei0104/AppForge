@@ -129,6 +129,10 @@ appforge:
         platform-api-key: ${APPFORGE_OPENAI_PLATFORM_API_KEY:}
   vue-build:
     image: ${APPFORGE_VUE_BUILD_IMAGE:appforge-vue-builder:20.19.0}
+  generation-error:
+    log-retention-days: ${APPFORGE_GENERATION_LOG_RETENTION_DAYS:7}
+    max-log-chars: ${APPFORGE_GENERATION_LOG_MAX_CHARS:500000}
+    excerpt-chars: ${APPFORGE_GENERATION_LOG_EXCERPT_CHARS:12000}
 
 management:
   endpoints:

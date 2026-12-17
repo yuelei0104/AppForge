@@ -8,6 +8,20 @@ import {
 // 与生成的 API 类型保持一致，集中保留工作区请求入口。
 export type AppInfo = API.AppVO
 export type AppFilters = API.AppQueryRequest
+export type GenerationErrorCategory = 'SOURCE' | 'DEPENDENCY' | 'MODEL' | 'ENVIRONMENT' | 'UNKNOWN'
+export interface GenerationFailureDetail {
+  taskId: string
+  category: GenerationErrorCategory
+  code: string
+  stage: string
+  message: string
+  file?: string | null
+  line?: number | null
+  column?: number | null
+  snippet?: string | null
+  retryable: boolean
+  suggestion?: string | null
+}
 export interface AppVersion {
   version: number
   kind: string
@@ -52,6 +66,10 @@ export const rollbackVersion = (appId: string, version: number) =>
   request<Response<number>>('/app/version/rollback', { method: 'POST', data: { appId, version } })
 export const stopGeneration = (appId: string) =>
   request<Response<boolean>>('/app/generation/stop', { method: 'POST', data: { appId } })
+export const getLatestGenerationError = (appId: string) =>
+  request<Response<GenerationFailureDetail | null>>('/app/generation-error/latest', {
+    params: { appId },
+  })
 export const undeployApp = (appId: string) =>
   request<Response<boolean>>('/app/undeploy', { method: 'POST', data: { appId } })
 export const applyFeatured = (appId: string) =>

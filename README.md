@@ -83,6 +83,8 @@ AppForge 面向希望通过自然语言创建网页的用户，提供从需求�
 
 Vue 工程通过受限文件工具读写源码，再由平台固定的 Docker 流水线和预装依赖的构建镜像离线构建。只有完整源码通过校验且构建成功，才保存新版本并更新预览。模型不能直接执行任意宿主机命令；当前工程模板不支持任意新增依赖。详见 [Vue 工程生成](docs/06-vue-project-generation.md)。
 
+生成失败会保存结构化诊断并显示分类、源码位置、代码片段和处理建议；用户取消仍显示为“已取消”，不生成错误卡片。完整构建日志仅所有者或管理员可访问并自动过期。详见 [生成失败诊断](docs/18-generation-errors.md)。
+
 ### 公开作品与精选
 
 新作品默认私有。“全部公开应用”展示符合公开条件的作品；“精选案例”由管理员审核和优先级控制，**不是实时热度排行榜**。没有公开作品或审核通过的案例时显示空状态，不填充虚构作品。
@@ -233,7 +235,7 @@ mysql -h 127.0.0.1 -P 3306 -u root -p --execute="source sql/create_table.sql"
 
 脚本创建 `appforge` 数据库及用户、应用、版本、对话、记忆、封面任务和附件等表。部分建表语句不能重复执行，初始化脚本不是升级脚本。
 
-**已有数据库**：先备份数据库与 `tmp/`，只执行尚未应用的迁移。依次参照 [工作台升级](docs/03-app-workspace.md)、[对话历史](docs/04-chat-history.md)、[记忆摘要](docs/05-chat-conversation-extensions.md) 和 [封面升级](docs/08-app-cover.md)。模型凭据基础执行 [BYOK 迁移](sql/migrations/20261216_byok.sql) 和 [多 Provider 选择迁移](sql/migrations/20261217_ai_providers.sql)；若缺少附件表，按 [生成体验扩展](docs/10-generation-experience-design.md) 补建 `app_attachment`，不要重跑整份初始化 SQL。
+**已有数据库**：先备份数据库与 `tmp/`，只执行尚未应用的迁移。依次参照 [工作台升级](docs/03-app-workspace.md)、[对话历史](docs/04-chat-history.md)、[记忆摘要](docs/05-chat-conversation-extensions.md) 和 [封面升级](docs/08-app-cover.md)。模型凭据基础执行 [BYOK 迁移](sql/migrations/20261216_byok.sql) 和 [多 Provider 选择迁移](sql/migrations/20261217_ai_providers.sql)；生成失败诊断执行 [生成错误迁移](sql/migrations/20261217_generation_errors.sql)；若缺少附件表，按 [生成体验扩展](docs/10-generation-experience-design.md) 补建 `app_attachment`，不要重跑整份初始化 SQL。
 
 ### 3. 配置后端
 
@@ -317,6 +319,7 @@ $env:APPFORGE_MODEL_BASE_URL = "https://api.deepseek.com"
   $env:APPFORGE_QWEN_PLATFORM_API_KEY = "千问平台密钥（可选，用于平台兜底）"
   $env:APPFORGE_OPENAI_PLATFORM_API_KEY = "OpenAI 平台密钥（可选，用于平台兜底）"
   $env:APPFORGE_VUE_BUILD_IMAGE = "appforge-vue-builder:20.19.0"
+  $env:APPFORGE_GENERATION_LOG_RETENTION_DAYS = "7"
 ```
 
 这些 `APPFORGE_MODEL_*` 变量由上面的本机 YAML 引用；仅设置变量、不添加对应配置，不会自动覆盖仓库中的模型配置。IDEA 启动请将环境变量写入运行配置。数据库或 Redis 映射到其他主机端口时，同时修改本机 YAML。
@@ -468,6 +471,7 @@ npm run build
 | 创作流程与最新视觉系统 | [创作工作区](docs/13-frontend-creation-workspace.md) · [Forge UI](docs/ui-redesign/README.md) |
 | 账号与使用帮助 | [账号设置](docs/14-account-settings.md) · [使用指南](docs/15-usage-guide.md) · [密码找回](docs/16-authentication-and-recovery.md) |
 | 后端工程 | [单体说明](appforge-backend/README.md) · [微服务运行、网关路由与排障](appforge-microservices/README.md) |
+| 生成失败诊断 | [错误提取、分类与受限日志](docs/18-generation-errors.md) |
 
 ## 第三方声明
 

@@ -34,7 +34,7 @@ describe('side-by-side code diff', () => {
 describe('persisted app states', () => {
   it('maps generation states, including cancellation and failure', () => {
     expect(generationLabel('GENERATING')).toBe('生成中')
-    expect(generationLabel('STOPPED')).toBe('已停止')
+    expect(generationLabel('STOPPED')).toBe('已取消')
     expect(generationLabel('FAILED')).toBe('生成失败')
   })
   it('does not display an offline deployment as a live work link', () => {

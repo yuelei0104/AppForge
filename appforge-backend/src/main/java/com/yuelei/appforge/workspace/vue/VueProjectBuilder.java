@@ -1,6 +1,9 @@
 package com.yuelei.appforge.workspace.vue;
 
 import com.yuelei.appforge.exception.*;
+import com.yuelei.appforge.workspace.error.BuildFailureException;
+import com.yuelei.appforge.workspace.error.BuildLogParser;
+import com.yuelei.appforge.workspace.error.GenerationFailure;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -84,29 +87,64 @@ public class VueProjectBuilder {
         }
         command.addAll(command.size() - 1, List.of("--user", user));
         command.addAll(action);
+        Path logPath = task.root.resolve(".build-" + operation + ".log");
         try {
             task.check();
-            Process process = start(command, task.root.resolve(".build-" + operation + ".log"));
+            Process process = start(command, logPath);
             task.process.set(process);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
             while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
                 task.check();
-                ThrowUtils.throwIf(
-                        System.nanoTime() > deadline, ErrorCode.OPERATION_ERROR, "工程构建超时");
+                if (System.nanoTime() > deadline) throw timedOut(seconds, logPath);
             }
             task.check();
-            ThrowUtils.throwIf(
-                    process.exitValue() != 0, ErrorCode.OPERATION_ERROR, "工程构建未通过，请重新生成或修改后重试");
+            if (process.exitValue() != 0) {
+                String log = readLog(logPath);
+                throw new BuildFailureException(BuildLogParser.parse(log, task, image), log);
+            }
             task.event(operation, operation, "", "SUCCEEDED", message + "已完成");
         } catch (IOException e) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "工程构建服务暂不可用");
+            throw BuildFailureException.environment(
+                    "ENV_DOCKER_UNAVAILABLE",
+                    "工程构建服务暂不可用",
+                    true,
+                    "请确认 Docker Desktop 或 Docker Linux 容器引擎已启动，然后重试。");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "工程构建已中断");
+            throw BuildFailureException.environment(
+                    "ENV_BUILD_INTERRUPTED",
+                    "工程构建已中断",
+                    true,
+                    "请稍后重试；如持续中断，请检查后端任务状态。");
         } finally {
             Process p = task.process.getAndSet(null);
             if (p != null && p.isAlive()) p.destroyForcibly();
             removeContainer(task);
+        }
+    }
+
+    private BuildFailureException timedOut(int seconds, Path logPath) {
+        GenerationFailure failure =
+                new GenerationFailure(
+                        null,
+                        "ENVIRONMENT",
+                        "ENV_BUILD_TIMEOUT",
+                        "BUILD",
+                        "工程构建超时（" + seconds + " 秒）",
+                        null,
+                        null,
+                        null,
+                        null,
+                        true,
+                        "可稍后重试；如持续超时，请简化工程规模并检查构建服务资源。");
+        return new BuildFailureException(failure, readLog(logPath));
+    }
+
+    private String readLog(Path logPath) {
+        try {
+            return Files.readString(logPath, StandardCharsets.UTF_8);
+        } catch (IOException ignored) {
+            return "";
         }
     }
 
