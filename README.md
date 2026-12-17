@@ -89,7 +89,7 @@ Vue 工程通过受限文件工具读写源码，再由平台固定的 Docker �
 
 ### API Key 与用户费用
 
-当前模型凭据由后端统一配置，用户注册后不需要单独填写 Key。实际模型费用计入后端所用 Key 的账户。个人额度、充值支付、用户自带 Key 和跨实例统一总并发配额不在当前交付范围；现有缓存与任务保护不等同于完整计费系统。
+当前支持用户自带 DeepSeek、千问、OpenAI API Key（BYOK）：用户可在个人设置中同时保存、启停、删除多家 Key，并显式选择下一次任务使用的 Provider；也可以对每家执行最小连接测试。管理员“平台 Key 兜底”按 Provider 使用各自配置的平台 Key：DeepSeek 用现有平台 Key，千问/OpenAI 需要配置对应平台 Key；用户 Key 调用失败不会跨 Provider 或切回平台 Key。平台安全审核始终使用独立平台凭据。模型名称与接口地址由平台固定，本期不提供个人额度、充值或跨实例计费。详见 [BYOK 与多 Provider](docs/17-byok.md)。
 
 ## 项目架构
 
@@ -226,7 +226,7 @@ mysql -h 127.0.0.1 -P 3306 -u root -p --execute="source sql/create_table.sql"
 
 脚本创建 `appforge` 数据库及用户、应用、版本、对话、记忆、封面任务和附件等表。部分建表语句不能重复执行，初始化脚本不是升级脚本。
 
-**已有数据库**：先备份数据库与 `tmp/`，只执行尚未应用的迁移。依次参照 [工作台升级](docs/03-app-workspace.md)、[对话历史](docs/04-chat-history.md)、[记忆摘要](docs/05-chat-conversation-extensions.md) 和 [封面升级](docs/08-app-cover.md)。若缺少附件表，按 [生成体验扩展](docs/10-generation-experience-design.md) 补建 `app_attachment`，不要重跑整份初始化 SQL。
+**已有数据库**：先备份数据库与 `tmp/`，只执行尚未应用的迁移。依次参照 [工作台升级](docs/03-app-workspace.md)、[对话历史](docs/04-chat-history.md)、[记忆摘要](docs/05-chat-conversation-extensions.md) 和 [封面升级](docs/08-app-cover.md)。模型凭据基础执行 [BYOK 迁移](sql/migrations/20261216_byok.sql) 和 [多 Provider 选择迁移](sql/migrations/20261217_ai_providers.sql)；若缺少附件表，按 [生成体验扩展](docs/10-generation-experience-design.md) 补建 `app_attachment`，不要重跑整份初始化 SQL。
 
 ### 3. 配置后端
 
@@ -290,6 +290,11 @@ app:
     enabled: false
     base-url: http://127.0.0.1:8123/api
     public-base-url: http://localhost:8123/api
+
+appforge:
+  byok:
+    enabled: ${APPFORGE_BYOK_ENABLED:true}
+    master-key: ${APPFORGE_BYOK_MASTER_KEY}
 ```
 
 在**启动后端的同一终端**设置对应变量；使用自己的值替换占位文字：
@@ -297,11 +302,18 @@ app:
 ```powershell
 $env:APPFORGE_DB_PASSWORD = "你的数据库密码"
 $env:APPFORGE_MODEL_BASE_URL = "https://api.deepseek.com"
-$env:APPFORGE_MODEL_API_KEY = "你的模型密钥"
-$env:APPFORGE_MODEL_NAME = "你的账户实际可用的模型名称"
+  $env:APPFORGE_MODEL_API_KEY = "你的模型密钥"
+  $env:APPFORGE_MODEL_NAME = "你的账户实际可用的模型名称"
+  $env:APPFORGE_BYOK_MASTER_KEY = "Base64 编码的 32 字节随机主密钥"
+  $env:APPFORGE_QWEN_MODEL = "qwen-plus"
+  $env:APPFORGE_OPENAI_MODEL = "gpt-4o-mini"
+  $env:APPFORGE_QWEN_PLATFORM_API_KEY = "千问平台密钥（可选，用于平台兜底）"
+  $env:APPFORGE_OPENAI_PLATFORM_API_KEY = "OpenAI 平台密钥（可选，用于平台兜底）"
 ```
 
 这些 `APPFORGE_MODEL_*` 变量由上面的本机 YAML 引用；仅设置变量、不添加对应配置，不会自动覆盖仓库中的模型配置。IDEA 启动请将环境变量写入运行配置。数据库或 Redis 映射到其他主机端口时，同时修改本机 YAML。
+
+BYOK 主密钥同样只放在后端环境或本机 YAML 中，不能写入前端、日志或提交记录。可在个人设置页分别配置并测试 DeepSeek、千问、OpenAI 的 Key，并通过“设为当前”选择下一次生成使用的 Provider；管理员开关位于“模型设置”页，对应 `system_setting` 表中的 `byok.platformFallbackEnabled`，按 Provider 使用对应的平台 Key。
 
 模型 Key 只留在后端，不要放进 `VITE_*`、前端代码、截图或提交记录。各模型入口也可独立配置不同模型，接口、名称与参数兼容性需按实际供应商确认。
 

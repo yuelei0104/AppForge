@@ -163,6 +163,7 @@ const generationSummary = computed(() => {
     prepare: '正在准备构建环境',
     build: '正在构建网站',
     guardrail: '正在进行安全检查',
+    credential: '正在确认模型凭据',
   }
   return running
     ? labels[running.operation] || '正在生成应用'

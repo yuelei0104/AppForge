@@ -548,6 +548,7 @@ class VueProjectTest {
                     }
                 };
         ReflectionTestUtils.setField(builder, "image", "node:20.19.0-bookworm-slim");
+        ReflectionTestUtils.setField(builder, "npmRegistry", "https://registry.npmmirror.com");
         try (var task = filled(new ArrayList<>())) {
             assertEquals(runtime(), builder.build(task));
             assertEquals(2, commands.size());
@@ -568,6 +569,8 @@ class VueProjectTest {
             }
             assertEquals("bridge", commands.get(0).get(commands.get(0).indexOf("--network") + 1));
             assertTrue(commands.get(0).contains("--ignore-scripts"));
+            assertTrue(
+                    commands.get(0).contains("--registry=https://registry.npmmirror.com"));
             assertEquals("none", commands.get(1).get(commands.get(1).indexOf("--network") + 1));
             assertEquals(
                     List.of("npm", "run", "build"),

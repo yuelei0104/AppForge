@@ -1,5 +1,6 @@
 package com.yuelei.appforge.ai;
 
+import com.yuelei.appforge.ai.credential.AiCredential;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
 import jakarta.annotation.Resource;
@@ -20,6 +21,8 @@ import org.springframework.context.annotation.DependsOn;
 @DependsOn("springContextUtil")
 public class AiCodeGenTypeRoutingServiceFactory {
 
+    @jakarta.annotation.Resource private AiModelFactory aiModelFactory;
+
     /**
      * 创建AI代码生成类型路由服务实例
      */
@@ -28,7 +31,19 @@ public class AiCodeGenTypeRoutingServiceFactory {
         ChatModel chatModel = SpringContextUtil.getBean("routingChatModelPrototype", ChatModel.class);
         return AiServices.builder(AiCodeGenTypeRoutingService.class)
             .chatModel(chatModel)
-            .build();
+                .build();
+    }
+
+    /** 用户 BYOK 任务按凭据构建路由模型；平台兜底继续使用原多例 Bean。 */
+    public AiCodeGenTypeRoutingService createAiCodeGenTypeRoutingService(AiCredential credential) {
+        if (credential == null || !credential.usesProviderModel())
+            return createAiCodeGenTypeRoutingService();
+        if (aiModelFactory == null) throw new IllegalStateException("模型工厂未初始化");
+        return AiServices.builder(AiCodeGenTypeRoutingService.class)
+                .chatModel(
+                        aiModelFactory.routingModel(
+                                credential.provider(), credential.apiKey()))
+                .build();
     }
 
     /**

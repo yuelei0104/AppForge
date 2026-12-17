@@ -35,4 +35,8 @@ export const menuItems: MenuItemConfig[] = [
     key: '/admin/userManage',
     label: '用户管理',
   },
+  {
+    key: '/admin/aiSettings',
+    label: '模型设置',
+  },
 ]

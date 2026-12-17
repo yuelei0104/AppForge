@@ -6,6 +6,7 @@ import AppEditPage from '@/pages/app/AppEditPage.vue'
 import HomeView from '@/pages/HomeView.vue'
 import NoAuthPage from '@/pages/NoAuthPage.vue'
 import AppManagePage from '@/pages/admin/AppManagePage.vue'
+import AiSettingsPage from '@/pages/admin/AiSettingsPage.vue'
 import ChatManagePage from '@/pages/admin/ChatManagePage.vue'
 import UserManagePage from '@/pages/admin/UserManagePage.vue'
 import UserLoginPage from '@/pages/user/UserLoginPage.vue'
@@ -84,6 +85,14 @@ const router = createRouter({
       path: '/admin/userManage',
       name: 'userManage',
       component: UserManagePage,
+      meta: {
+        access: ACCESS_ENUM.ADMIN,
+      },
+    },
+    {
+      path: '/admin/aiSettings',
+      name: 'aiSettings',
+      component: AiSettingsPage,
       meta: {
         access: ACCESS_ENUM.ADMIN,
       },

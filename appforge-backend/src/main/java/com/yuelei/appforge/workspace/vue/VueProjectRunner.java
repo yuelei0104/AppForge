@@ -1,9 +1,12 @@
 package com.yuelei.appforge.workspace.vue;
 
 import com.yuelei.appforge.ai.AiCodeGeneratorServiceFactory;
+import com.yuelei.appforge.ai.credential.AiCredential;
 import com.yuelei.appforge.core.AiCodeGeneratorFacade;
 import com.yuelei.appforge.model.enums.CodeGenTypeEnum;
 import com.yuelei.appforge.workspace.GenerationMode;
+
+import dev.langchain4j.data.message.TextContent;
 
 import jakarta.annotation.Resource;
 
@@ -34,6 +37,16 @@ public class VueProjectRunner {
             String request,
             ProjectTask task,
             GenerationMode mode) {
+        return stream(appId, currentMessageId, request, task, mode, null);
+    }
+
+    public Flux<String> stream(
+            long appId,
+            long currentMessageId,
+            String request,
+            ProjectTask task,
+            GenerationMode mode,
+            AiCredential credential) {
         return Flux.defer(
                 () -> {
                     String prompt = facade.contextForProject(request, appId, currentMessageId);
@@ -46,12 +59,12 @@ public class VueProjectRunner {
                                     manager.getTools(task, mode),
                                     new BudgetedStreamingModel(
                                             factory.getStreamingChatModel(
-                                                    CodeGenTypeEnum.VUE_PROJECT),
+                                                    CodeGenTypeEnum.VUE_PROJECT, credential),
                                             task));
                     var stream =
                             mode == GenerationMode.CREATE
-                                    ? service.create(prompt)
-                                    : service.edit(prompt);
+                                    ? service.create(TextContent.from(prompt))
+                                    : service.edit(TextContent.from(prompt));
                     return com.yuelei.appforge.core.adapter.TokenStreamFluxAdapter.adapt(
                                     stream, task)
                             .concatWith(

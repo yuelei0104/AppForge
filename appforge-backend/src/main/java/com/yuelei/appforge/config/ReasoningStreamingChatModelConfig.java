@@ -1,5 +1,7 @@
 package com.yuelei.appforge.config;
 
+import com.yuelei.appforge.exception.BusinessException;
+import com.yuelei.appforge.exception.ErrorCode;
 import com.yuelei.appforge.monitor.AiModelMonitorListener;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
@@ -36,19 +38,28 @@ public class ReasoningStreamingChatModelConfig {
     @Resource
     private AiModelMonitorListener aiModelMonitorListener;
 
+    public StreamingChatModel build(String apiKeyOverride) {
+        boolean userKey = apiKeyOverride != null && !apiKeyOverride.isBlank();
+        String effectiveKey = userKey ? apiKeyOverride : apiKey;
+        if (effectiveKey == null || effectiveKey.isBlank())
+            throw new BusinessException(
+                    ErrorCode.AI_CREDENTIAL_CONFIG_ERROR, "平台模型 API Key 未配置");
+        return OpenAiStreamingChatModel.builder()
+                .httpClientBuilder(StreamingHttpClientConfig.builder())
+                .apiKey(effectiveKey)
+                .baseUrl(baseUrl)
+                .modelName(modelName)
+                .maxTokens(maxTokens)
+                .temperature(temperature)
+                .logRequests(!userKey && Boolean.TRUE.equals(logRequests))
+                .logResponses(!userKey && Boolean.TRUE.equals(logResponses))
+                .listeners(List.of(aiModelMonitorListener))
+                .build();
+    }
+
     @Bean
     @Scope("prototype")
     public StreamingChatModel reasoningStreamingChatModelPrototype() {
-        return OpenAiStreamingChatModel.builder()
-            .httpClientBuilder(StreamingHttpClientConfig.builder())
-            .apiKey(apiKey)
-            .baseUrl(baseUrl)
-            .modelName(modelName)
-            .maxTokens(maxTokens)
-            .temperature(temperature)
-            .logRequests(logRequests)
-            .logResponses(logResponses)
-            .listeners(List.of(aiModelMonitorListener))
-            .build();
+        return build(null);
     }
 }

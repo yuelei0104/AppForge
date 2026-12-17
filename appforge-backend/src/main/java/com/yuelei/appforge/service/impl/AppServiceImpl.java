@@ -9,6 +9,9 @@ import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.yuelei.appforge.ai.AiCodeGenTypeRoutingService;
 import com.yuelei.appforge.ai.AiCodeGenTypeRoutingServiceFactory;
+import com.yuelei.appforge.ai.credential.AiCredential;
+import com.yuelei.appforge.ai.credential.AiCredentialResolver;
+import com.yuelei.appforge.ai.credential.AiProvider;
 import com.yuelei.appforge.ai.guardrail.PromptSafetyInputGuardrail;
 import com.yuelei.appforge.constant.AppConstant;
 import com.yuelei.appforge.exception.BusinessException;
@@ -67,6 +70,8 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
     @Resource private AppCatalogSearch catalog;
 
     @Resource private AppNameService names;
+
+    @Resource private AiCredentialResolver credentialResolver;
 
     @Resource private UserService userService;
 
@@ -151,8 +156,14 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "创建应用失败");
         if (coverTasks != null && cover != null) coverTasks.manualChanged(app.getId());
         log.info("创建应用成功 appId={}, codeGenType={}", app.getId(), codeGenType);
-        if (StrUtil.isBlank(appAddRequest.getAppName()))
-            names.suggest(app.getId(), initPrompt, appName);
+        if (StrUtil.isBlank(appAddRequest.getAppName())) {
+            AiCredential credential = tryResolveCredential(loginUser);
+            if (credential != null) {
+                if (credential.usesProviderModel())
+                    names.suggest(app.getId(), initPrompt, appName, credential);
+                else names.suggest(app.getId(), initPrompt, appName);
+            }
+        }
         return app.getId();
     }
 
@@ -611,38 +622,60 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
                                                 "SUCCEEDED",
                                                 "已移除越权指令或隐藏敏感信息，将按安全版本生成"));
                             }
+                            AiCredential credential = resolveCredential(loginUser);
+                            progress.accept(
+                                    new com.yuelei.appforge.workspace.GenerationProgress(
+                                            java.util.UUID.randomUUID().toString(),
+                                            "credential",
+                                            "",
+                                            "SUCCEEDED",
+                                            "本次调用使用："
+                                                    + AiProvider.label(
+                                                            credential.provider())
+                                                    + " · "
+                                                    + credential.sourceLabel()));
+                            Runnable started =
+                                    () -> {
+                                        userMessageId.set(
+                                                chatHistoryService.appendChatMessage(
+                                                        appId,
+                                                        safeMessage,
+                                                        ChatHistoryMessageTypeEnum.USER.getValue(),
+                                                        loginUser.getId()));
+                                        try {
+                                            if (attachmentService != null
+                                                    && !ownedAttachmentIds.isEmpty()) {
+                                                attachmentService.bindToMessage(
+                                                        ownedAttachmentIds,
+                                                        userMessageId.get(),
+                                                        loginUser.getId());
+                                            }
+                                        } catch (RuntimeException bindError) {
+                                            log.warn(
+                                                    "绑定聊天附件失败 appId={} userMessageId={}",
+                                                    appId,
+                                                    userMessageId.get(),
+                                                    bindError);
+                                        }
+                                        recorded.set(true);
+                                    };
                             var source =
-                                    generation.generate(
-                                            app,
-                                            prompt,
-                                            () -> {
-                                                userMessageId.set(
-                                                        chatHistoryService.appendChatMessage(
-                                                                appId,
-                                                                safeMessage,
-                                                                ChatHistoryMessageTypeEnum.USER
-                                                                        .getValue(),
-                                                                loginUser.getId()));
-                                                try {
-                                                    if (attachmentService != null
-                                                            && !ownedAttachmentIds.isEmpty()) {
-                                                        attachmentService.bindToMessage(
-                                                                ownedAttachmentIds,
-                                                                userMessageId.get(),
-                                                                loginUser.getId());
-                                                    }
-                                                } catch (RuntimeException bindError) {
-                                                    log.warn(
-                                                            "绑定聊天附件失败 appId={} userMessageId={}",
-                                                            appId,
-                                                            userMessageId.get(),
-                                                            bindError);
-                                                }
-                                                recorded.set(true);
-                                            },
-                                            userMessageId::get,
-                                            progress,
-                                            onFileChange);
+                                    credential.usesProviderModel()
+                                            ? generation.generate(
+                                                    app,
+                                                    prompt,
+                                                    started,
+                                                    userMessageId::get,
+                                                    progress,
+                                                    onFileChange,
+                                                    credential)
+                                            : generation.generate(
+                                                    app,
+                                                    prompt,
+                                                    started,
+                                                    userMessageId::get,
+                                                    progress,
+                                                    onFileChange);
                             return streamHandlerExecutor
                                     .doExecute(
                                             source,
@@ -660,10 +693,17 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
                                                                     loginUser.getId()),
                                                             ErrorCode.OPERATION_ERROR,
                                                             "保存 AI 消息失败");
-                                                    generation.afterConversationSaved(
-                                                            appId,
-                                                            safeMessage,
-                                                            response.toString());
+                                                    if (credential.usesProviderModel())
+                                                        generation.afterConversationSaved(
+                                                                appId,
+                                                                safeMessage,
+                                                                response.toString(),
+                                                                credential);
+                                                    else
+                                                        generation.afterConversationSaved(
+                                                                appId,
+                                                                safeMessage,
+                                                                response.toString());
                                                 }
                                             })
                                     .doOnError(
@@ -767,6 +807,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
                 promptSafetyInputGuardrail.prepare(
                         initPrompt, "", loginUser.getId(), null, "CREATE_APP");
         initPrompt = prepared.message();
+        AiCredential credential = resolveCredential(loginUser);
         // 明确选择模式时按用户选择创建；仍先执行上面的输入检查。
         // 未指定模式的旧客户端继续使用下方的自动路由和缓存。
         if (StrUtil.isNotBlank(appAddRequest.getCodeGenType())) {
@@ -784,13 +825,18 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         app.setAppName(initPrompt.substring(0, Math.min(initPrompt.length(), 12)));
         // 先查路由缓存；未命中时才调用 AI 分类，命中时连模型都不会发起。
         CodeGenTypeEnum selectedCodeGenType =
-                aiResponseCache == null ? null : aiResponseCache.findRoute(initPrompt);
+                aiResponseCache == null || credential.isUser()
+                        ? null
+                        : aiResponseCache.findRoute(initPrompt);
         if (selectedCodeGenType == null) {
             // 每次调用创建新的路由服务，避免并发共享模型。
             AiCodeGenTypeRoutingService routingService =
-                    aiCodeGenTypeRoutingServiceFactory.createAiCodeGenTypeRoutingService();
+                    credential.usesProviderModel()
+                            ? aiCodeGenTypeRoutingServiceFactory
+                                    .createAiCodeGenTypeRoutingService(credential)
+                            : aiCodeGenTypeRoutingServiceFactory.createAiCodeGenTypeRoutingService();
             selectedCodeGenType = routingService.routeCodeGenType(initPrompt);
-            if (aiResponseCache != null) {
+            if (aiResponseCache != null && !credential.isUser()) {
                 aiResponseCache.putRoute(initPrompt, selectedCodeGenType);
             }
         }
@@ -800,6 +846,19 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         log.info("应用创建成功，ID: {}, 类型: {}", app.getId(), selectedCodeGenType.getValue());
         return app.getId();
+    }
+
+    private AiCredential resolveCredential(User user) {
+        if (credentialResolver == null) return AiCredential.platform(user.getId());
+        return credentialResolver.resolve(user.getId());
+    }
+
+    private AiCredential tryResolveCredential(User user) {
+        try {
+            return resolveCredential(user);
+        } catch (BusinessException unavailable) {
+            return null;
+        }
     }
 
 }

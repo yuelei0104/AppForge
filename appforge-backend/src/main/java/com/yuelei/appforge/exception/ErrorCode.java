@@ -15,7 +15,10 @@ public enum ErrorCode {
     TOO_MANY_REQUEST(42900, "请求过于频繁"),
     SYSTEM_ERROR(50000, "系统内部异常"),
     GUARDRAIL_UNAVAILABLE(50310, "安全检测暂不可用"),
-    OPERATION_ERROR(50001, "操作失败");
+    OPERATION_ERROR(50001, "操作失败"),
+    AI_CREDENTIAL_REQUIRED(40020, "尚未配置模型 API Key"),
+    AI_CREDENTIAL_ERROR(40021, "模型 API Key 不可用"),
+    AI_CREDENTIAL_CONFIG_ERROR(50020, "模型凭据配置异常");
 
 
     /**
@@ -34,4 +37,3 @@ public enum ErrorCode {
     }
 
 }
-

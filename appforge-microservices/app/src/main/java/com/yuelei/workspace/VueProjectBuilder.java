@@ -17,6 +17,9 @@ public class VueProjectBuilder {
     @Value("${appforge.vue-build.image:node:20.19.0-bookworm-slim}")
     private String image;
 
+    @Value("${appforge.vue-build.npm-registry:https://registry.npmmirror.com}")
+    private String npmRegistry;
+
     protected Process start(List<String> command, Path log) throws IOException {
         return new ProcessBuilder(command)
                 .redirectErrorStream(true)
@@ -26,19 +29,25 @@ public class VueProjectBuilder {
 
     public Map<String, String> build(ProjectTask task) {
         task.seal();
+        List<String> install =
+                new ArrayList<>(
+                        List.of(
+                                "npm",
+                                "install",
+                                "--ignore-scripts",
+                                "--no-audit",
+                                "--no-fund",
+                                "--package-lock=false"));
+        if (npmRegistry != null && !npmRegistry.isBlank()) {
+            install.add("--registry=" + npmRegistry.trim());
+        }
         phase(
                 task,
                 "prepare",
                 "准备构建环境",
                 180,
                 "bridge",
-                List.of(
-                        "npm",
-                        "install",
-                        "--ignore-scripts",
-                        "--no-audit",
-                        "--no-fund",
-                        "--package-lock=false"));
+                install);
         phase(task, "build", "构建网站", 90, "none", List.of("npm", "run", "build"));
         return collect(task);
     }

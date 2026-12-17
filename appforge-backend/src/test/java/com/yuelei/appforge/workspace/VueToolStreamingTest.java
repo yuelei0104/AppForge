@@ -17,6 +17,7 @@ import com.yuelei.appforge.workspace.vue.*;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.TextContent;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.*;
@@ -99,7 +100,9 @@ class VueToolStreamingTest {
                             new StreamHandlerExecutor()
                                     .doExecute(
                                             TokenStreamFluxAdapter.adapt(
-                                                    service.create("写两个组件"), task),
+                                                    service.create(
+                                                            TextContent.from("写两个组件")),
+                                                    task),
                                             CodeGenTypeEnum.VUE_PROJECT,
                                             history::append)
                                     .doOnNext(

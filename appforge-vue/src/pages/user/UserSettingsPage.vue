@@ -5,6 +5,7 @@ import { message } from 'ant-design-vue'
 import { UserOutlined, LockOutlined } from '@ant-design/icons-vue'
 import { useLoginUserStore } from '@/stores/loginUser'
 import { useAccountSettings } from '@/composables/useAccountSettings'
+import UserAiSettingsCard from '@/components/UserAiSettingsCard.vue'
 
 const router = useRouter()
 const store = useLoginUserStore()
@@ -158,6 +159,7 @@ async function submitPassword() {
           </p>
         </a-form>
       </section>
+      <UserAiSettingsCard />
     </div>
   </main>
 </template>

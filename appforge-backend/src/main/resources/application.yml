@@ -59,7 +59,7 @@ langchain4j:
   open-ai:
     chat-model:
       base-url: https://api.deepseek.com
-      api-key: 
+      api-key: ${APPFORGE_MODEL_API_KEY:}
       model-name: deepseek-flash
       max-retries: 3
       log-requests: true
@@ -68,7 +68,7 @@ langchain4j:
 
     streaming-chat-model:
       base-url: https://api.deepseek.com
-      api-key: 
+      api-key: ${APPFORGE_MODEL_API_KEY:}
       model-name: deepseek-flash
       max-tokens: 16384
       log-requests: true
@@ -78,7 +78,7 @@ langchain4j:
     # 推理 AI 模型配置（用于复杂的推理任务）
     reasoning-streaming-chat-model:
       base-url: https://api.deepseek.com
-      api-key: 
+      api-key: ${APPFORGE_MODEL_API_KEY:}
       model-name: deepseek-flash
       max-tokens: 32768
       temperature: 0.1
@@ -87,7 +87,7 @@ langchain4j:
     # 智能路由 AI 模型配置（用于简单的分类任务）
     routing-chat-model:
       base-url: https://api.deepseek.com
-      api-key: 
+      api-key: ${APPFORGE_MODEL_API_KEY:}
       model-name: deepseek-flash
       log-requests: true
       log-responses: true
@@ -100,8 +100,8 @@ logging:
 cos:
   client:
     host: https://appforge-1317627961.cos.ap-shanghai.myqcloud.com
-    secretId: ${TENCENT_COS_SECRET_ID}
-    secretKey: ${TENCENT_COS_SECRET_KEY}
+    secretId: ${TENCENT_COS_SECRET_ID:}
+    secretKey: ${TENCENT_COS_SECRET_KEY:}
     region: ap-shanghai
     bucket: appforge-1317627961
 
@@ -114,6 +114,20 @@ app:
     public-base-url: http://localhost:8123/api
     driver-path: C:\Users\aimin\.cache\selenium\chromedriver\win64\157.0.8103.38\chromedriver.exe
 
+appforge:
+  byok:
+    providers:
+      qwen:
+        base-url: ${APPFORGE_QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+        model-name: ${APPFORGE_QWEN_MODEL:qwen-plus}
+        streaming-max-tokens: ${APPFORGE_QWEN_STREAMING_MAX_TOKENS:8192}
+        platform-api-key: ${APPFORGE_QWEN_PLATFORM_API_KEY:}
+      openai:
+        base-url: ${APPFORGE_OPENAI_BASE_URL:https://api.openai.com/v1}
+        model-name: ${APPFORGE_OPENAI_MODEL:gpt-4o-mini}
+        streaming-max-tokens: ${APPFORGE_OPENAI_STREAMING_MAX_TOKENS:8192}
+        platform-api-key: ${APPFORGE_OPENAI_PLATFORM_API_KEY:}
+
 management:
   endpoints:
     web:
@@ -122,4 +136,3 @@ management:
   endpoint:
     health:
       show-details: always
-

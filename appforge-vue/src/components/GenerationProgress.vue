@@ -13,6 +13,7 @@ const labels: Record<string, string> = {
   prepare: '准备构建环境',
   build: '构建网站',
   guardrail: '安全检查',
+  credential: '模型凭据',
 }
 
 const runningItem = computed(() => props.items.find((item) => item.state === 'RUNNING'))
@@ -78,7 +79,13 @@ const meta = computed(() => {
           <div>
             <span>{{ labels[item.operation] || '处理文件' }}</span
             ><code v-if="item.path">{{ item.path }}</code
-            ><small v-if="item.state === 'FAILED' || item.operation === 'guardrail'">{{
+            ><small
+              v-if="
+                item.state === 'FAILED' ||
+                item.operation === 'guardrail' ||
+                item.operation === 'credential'
+              "
+              >{{
               item.message
             }}</small
             ><small v-else-if="stopped && item.state === 'RUNNING'">已结束</small>

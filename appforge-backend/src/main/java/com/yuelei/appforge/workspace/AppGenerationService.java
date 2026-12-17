@@ -1,6 +1,7 @@
 package com.yuelei.appforge.workspace;
 
 import com.yuelei.appforge.ai.model.*;
+import com.yuelei.appforge.ai.credential.AiCredential;
 import com.yuelei.appforge.core.AiCodeGeneratorFacade;
 import com.yuelei.appforge.core.parser.CodeParserExecutor;
 import com.yuelei.appforge.exception.*;
@@ -50,6 +51,7 @@ public class AppGenerationService {
         final StringBuilder code = new StringBuilder();
         ProjectTask project;
         GenerationMode mode;
+        AiCredential credential;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -90,6 +92,18 @@ public class AppGenerationService {
             LongSupplier userMessageId,
             Consumer<GenerationProgress> progress,
             Consumer<FileChangeEvent> onFileChange) {
+        return generate(
+                app, message, onStarted, userMessageId, progress, onFileChange, null);
+    }
+
+    public Flux<String> generate(
+            App app,
+            String message,
+            Runnable onStarted,
+            LongSupplier userMessageId,
+            Consumer<GenerationProgress> progress,
+            Consumer<FileChangeEvent> onFileChange,
+            AiCredential credential) {
         return Flux.defer(
                         () -> {
                             // 与真正的模型调用处在同一条 boundedElastic 链路上，避免在 AppServiceImpl
@@ -106,7 +120,8 @@ public class AppGenerationService {
                                                 onStarted,
                                                 userMessageId,
                                                 progress,
-                                                onFileChange)
+                                                onFileChange,
+                                                credential)
                                         .doFinally(
                                                 signal -> MonitorContextHolder.clearContext());
                             } catch (RuntimeException error) {
@@ -123,12 +138,14 @@ public class AppGenerationService {
             Runnable onStarted,
             LongSupplier userMessageId,
             Consumer<GenerationProgress> progress,
-            Consumer<FileChangeEvent> onFileChange) {
+            Consumer<FileChangeEvent> onFileChange,
+            AiCredential credential) {
         long id = app.getId();
         int baseline = workspace.ensureBaseline(id);
         GenerationMode mode = baseline > 0 ? GenerationMode.EDIT : GenerationMode.CREATE;
         Job job = new Job();
         job.mode = mode;
+        job.credential = credential;
         ThrowUtils.throwIf(
                 jobs.putIfAbsent(id, job) != null, ErrorCode.OPERATION_ERROR, "该应用正在生成，请先停止");
         final String request;
@@ -150,7 +167,8 @@ public class AppGenerationService {
                     app.getCodeGenType(),
                     mode);
             onStarted.run();
-            if (isCacheableCreate(mode, message, app)
+            if (!isUserCredential(credential)
+                    && isCacheableCreate(mode, message, app)
                     && aiResponseCache != null) {
                 Map<String, String> cached =
                         aiResponseCache.findGeneration(app.getCodeGenType(), message);
@@ -174,22 +192,40 @@ public class AppGenerationService {
             throw error;
         }
         return Flux.defer(
-                        () ->
-                                job.project != null
+                        () -> {
+                            if (credential != null && credential.usesProviderModel()) {
+                                return job.project != null
                                         ? projectRunner.stream(
                                                 id,
                                                 userMessageId.getAsLong(),
                                                 request,
                                                 job.project,
-                                                mode)
+                                                mode,
+                                                credential)
                                         : generator.generateCodeStream(
                                                 request,
                                                 message,
                                                 CodeGenTypeEnum.getEnumByValue(
                                                         app.getCodeGenType()),
                                                 id,
-                                                userMessageId.getAsLong()))
-                .timeout(Duration.ofSeconds(job.project == null ? 120 : 300))
+                                                userMessageId.getAsLong(),
+                                                credential);
+                            }
+                            return job.project != null
+                                    ? projectRunner.stream(
+                                            id,
+                                            userMessageId.getAsLong(),
+                                            request,
+                                            job.project,
+                                            mode)
+                                    : generator.generateCodeStream(
+                                            request,
+                                            message,
+                                            CodeGenTypeEnum.getEnumByValue(app.getCodeGenType()),
+                                            id,
+                                            userMessageId.getAsLong());
+                        })
+                .timeout(Duration.ofSeconds(job.project == null ? 120 : 600))
                 .retryWhen(
                         Retry.fixedDelay(1, Duration.ofSeconds(2))
                                 .filter(AppGenerationService::isConnectFailure))
@@ -217,6 +253,15 @@ public class AppGenerationService {
         generator.rememberSuccessfulConversation(appId, userMessage, aiResponse);
     }
 
+    public void afterConversationSaved(
+            long appId, String userMessage, String aiResponse, AiCredential credential) {
+        if (credential != null && credential.usesProviderModel()) {
+            generator.rememberSuccessfulConversation(appId, userMessage, aiResponse, credential);
+        } else {
+            generator.rememberSuccessfulConversation(appId, userMessage, aiResponse);
+        }
+    }
+
     private Mono<String> finish(App app, String message, Job job) {
         if (job.stopped.get()) return Mono.error(new GenerationStoppedException());
         Map<String, String> files =
@@ -224,7 +269,9 @@ public class AppGenerationService {
                         ? parse(job.code.toString(), app.getCodeGenType())
                         : job.project.result();
         workspace.complete(app.getId(), job.token, files, message);
-        if (isCacheableCreate(job.mode, message, app) && aiResponseCache != null) {
+        if (!isUserCredential(job.credential)
+                && isCacheableCreate(job.mode, message, app)
+                && aiResponseCache != null) {
             try {
                 aiResponseCache.putGeneration(app.getCodeGenType(), message, files);
             } catch (RuntimeException error) {
@@ -242,6 +289,10 @@ public class AppGenerationService {
                 && Objects.equals(message, app.getInitPrompt());
     }
 
+    private static boolean isUserCredential(AiCredential credential) {
+        return credential != null && credential.isUser();
+    }
+
     private static boolean isConnectFailure(Throwable error) {
         Throwable current = error;
         while (current != null) {
@@ -254,7 +305,18 @@ public class AppGenerationService {
 
     private void fail(long id, Job job, Throwable error) {
         String state = job.stopped.get() ? "STOPPED" : "FAILED";
-        String reason = job.stopped.get() ? "生成已停止" : safeError(error);
+        String reason;
+        if (job.stopped.get()) {
+            reason = "生成已停止";
+        } else if (job.project != null
+                && !(error instanceof BusinessException)
+                && (error instanceof GenerationStoppedException || isTimeout(error))) {
+            // 外层超时取消上游时会同时 cancel ProjectTask，最终可能只留下
+            // GenerationStoppedException；此时应提示工程生成超时，而不是通用保存失败。
+            reason = "工程生成超时或连接中断，请稍后重试";
+        } else {
+            reason = safeError(error);
+        }
         jdbcTemplate.update(
                 "UPDATE app SET"
                     + " generationStatus=?,generationError=?,generationToken='',updateTime=? WHERE"
@@ -335,15 +397,37 @@ public class AppGenerationService {
     }
 
     public static String safeError(Throwable error) {
+        if (error == null) return "模型生成或版本保存失败，请稍后重试";
         String guardrail = com.yuelei.appforge.ai.guardrail.GuardrailErrors.message(error);
         if (guardrail != null) return guardrail;
-        if (error instanceof BusinessException) return error.getMessage();
-        for (Throwable e = error; e != null; e = e.getCause()) {
-            if (e instanceof java.net.SocketTimeoutException
-                    || e.getClass().getSimpleName().contains("Timeout"))
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (!visited.add(current)) break;
+            if (current instanceof BusinessException business
+                    && business.getMessage() != null
+                    && !business.getMessage().isBlank()) {
+                return business.getMessage();
+            }
+            if (current instanceof GenerationStoppedException) {
+                return "生成已停止";
+            }
+            if (isTimeout(current)) {
                 return "连接模型服务超时，请检查后端网络后重试";
+            }
         }
         return "模型生成或版本保存失败，请稍后重试";
+    }
+
+    private static boolean isTimeout(Throwable error) {
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (!visited.add(current)) break;
+            if (current instanceof java.net.SocketTimeoutException
+                    || current.getClass().getSimpleName().contains("Timeout")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static class GenerationStoppedException extends RuntimeException {
@@ -352,5 +436,3 @@ public class AppGenerationService {
         }
     }
 }
-
-

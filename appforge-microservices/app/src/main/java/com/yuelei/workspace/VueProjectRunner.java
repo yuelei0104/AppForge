@@ -6,6 +6,8 @@ import com.yuelei.core.AiCodeGeneratorFacade;
 import com.yuelei.enums.CodeGenTypeEnum;
 import com.yuelei.workspace.GenerationMode;
 
+import dev.langchain4j.data.message.TextContent;
+
 import jakarta.annotation.Resource;
 
 import org.springframework.stereotype.Service;
@@ -51,8 +53,8 @@ public class VueProjectRunner {
                                             task));
                     var stream =
                             mode == GenerationMode.CREATE
-                                    ? service.create(prompt)
-                                    : service.edit(prompt);
+                                    ? service.create(TextContent.from(prompt))
+                                    : service.edit(TextContent.from(prompt));
                     return com.yuelei.core.adapter.TokenStreamFluxAdapter.adapt(
                                     stream, task)
                             .concatWith(

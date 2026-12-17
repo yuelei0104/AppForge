@@ -24,7 +24,7 @@ public final class ProjectTask implements AutoCloseable {
     final AtomicReference<String> container = new AtomicReference<>();
     private final Map<String, String> files = new LinkedHashMap<>();
     private final Set<String> read = new HashSet<>();
-    private final Instant deadline = Instant.now().plus(Duration.ofMinutes(8));
+    private final Instant deadline = Instant.now().plus(Duration.ofMinutes(15));
     private final Consumer<GenerationProgress> progress;
     private final Consumer<FileChangeEvent> onFileChange;
     private final GenerationMode mode;

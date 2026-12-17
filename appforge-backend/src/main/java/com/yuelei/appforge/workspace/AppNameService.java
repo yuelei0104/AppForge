@@ -3,6 +3,8 @@ package com.yuelei.appforge.workspace;
 import cn.hutool.json.JSONUtil;
 
 import com.yuelei.appforge.ai.AiCodeGeneratorService;
+import com.yuelei.appforge.ai.AiCodeGeneratorServiceFactory;
+import com.yuelei.appforge.ai.credential.AiCredential;
 
 import jakarta.annotation.Resource;
 
@@ -21,6 +23,7 @@ import java.time.Duration;
 @Slf4j
 public class AppNameService {
     @Resource private AiCodeGeneratorService ai;
+    @Resource private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
     @Resource private JdbcTemplate jdbcTemplate;
 
     public static String fallback(String prompt) {
@@ -30,7 +33,18 @@ public class AppNameService {
     }
 
     public void suggest(long id, String prompt, String original) {
-        Mono.fromCallable(() -> ai.generateAppName(prompt))
+        suggest(id, prompt, original, null);
+    }
+
+    public void suggest(long id, String prompt, String original, AiCredential credential) {
+        AiCodeGeneratorService service =
+                credential != null
+                                && credential.usesProviderModel()
+                                && aiCodeGeneratorServiceFactory != null
+                        ? aiCodeGeneratorServiceFactory.createUserAiCodeGeneratorService(credential)
+                        : ai;
+        if (service == null) return;
+        Mono.fromCallable(() -> service.generateAppName(prompt))
                 .subscribeOn(Schedulers.boundedElastic())
                 .timeout(Duration.ofSeconds(8))
                 .subscribe(
