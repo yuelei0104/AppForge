@@ -133,6 +133,14 @@ appforge:
     log-retention-days: ${APPFORGE_GENERATION_LOG_RETENTION_DAYS:7}
     max-log-chars: ${APPFORGE_GENERATION_LOG_MAX_CHARS:500000}
     excerpt-chars: ${APPFORGE_GENERATION_LOG_EXCERPT_CHARS:12000}
+  self-heal:
+    max-rounds: ${APPFORGE_SELF_HEAL_MAX_ROUNDS:2}
+    max-changed-files: ${APPFORGE_SELF_HEAL_MAX_CHANGED_FILES:3}
+    max-changed-chars: ${APPFORGE_SELF_HEAL_MAX_CHANGED_CHARS:20000}
+    output-tokens-per-round: ${APPFORGE_SELF_HEAL_OUTPUT_TOKENS_PER_ROUND:12000}
+    max-output-tokens-per-reply: ${APPFORGE_SELF_HEAL_MAX_OUTPUT_TOKENS_PER_REPLY:8192}
+  page-check:
+    chrome-binary: ${APPFORGE_PAGE_CHECK_CHROME_BINARY:}
 
 management:
   endpoints:

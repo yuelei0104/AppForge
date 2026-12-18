@@ -78,6 +78,13 @@ class AppWorkspaceTest {
         jdbc.execute(
                 "CREATE TABLE app_generation_error_log(taskId varchar(64) primary key,"
                         + "appId bigint,log text,createTime timestamp,expiresAt timestamp)");
+        jdbc.execute(
+                "CREATE TABLE app_self_heal_attempt(attemptId varchar(36) primary key,"
+                        + "taskId varchar(64),appId bigint,roundNo int,fingerprint varchar(512),"
+                        + "outcome varchar(32),failureCode varchar(64),failureMessage varchar(1024),"
+                        + "changedFiles varchar(1024),changedChars int,durationMs bigint,"
+                        + "outputTokens int,inputSnapshot text,"
+                        + "resultSnapshot text,createTime timestamp)");
         jdbc.update(
                 "INSERT INTO app(id,appName,userId,codeGenType) VALUES(?,?,?,?)",
                 id,

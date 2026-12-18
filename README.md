@@ -85,6 +85,8 @@ Vue 工程通过受限文件工具读写源码，再由平台固定的 Docker �
 
 生成失败会保存结构化诊断并显示分类、源码位置、代码片段和处理建议；用户取消仍显示为“已取消”，不生成错误卡片。完整构建日志仅所有者或管理员可访问并自动过期。详见 [生成失败诊断](docs/18-generation-errors.md)。
 
+第 6 周只对 `SOURCE` 错误开放自动修复：失败工作区快照后，在独立临时工程中受限修复，最多两轮；修改限制由程序强制执行，修复后必须重新构建并通过页面加载检查，成功才提交新版本。详见 [源码自愈第一版](docs/19-source-self-heal.md)。
+
 ### 公开作品与精选
 
 新作品默认私有。“全部公开应用”展示符合公开条件的作品；“精选案例”由管理员审核和优先级控制，**不是实时热度排行榜**。没有公开作品或审核通过的案例时显示空状态，不填充虚构作品。
@@ -215,7 +217,7 @@ cd AppForge
 | Redis | 会话、记忆、缓存和密码重置码使用；测试流水线使用 Redis 7.4 |
 | 模型 | 可访问的 OpenAI 兼容接口、有效 Key，以及该账户可用的模型名称 |
 | Docker | 生成 Vue 工程时必需；Windows 使用 Docker Desktop 的 Linux 容器引擎 |
-| Chrome 与 COS | 自动封面截图、真实云存储上传时配置 |
+| Chrome 与 COS | 自动封面截图、源码自愈页面检查、真实云存储上传时配置 |
 
 首页默认选择“多页应用”，因此完整体验前先用 `docker info` 确认 Server 可用，并准备固定构建镜像：
 
@@ -235,7 +237,7 @@ mysql -h 127.0.0.1 -P 3306 -u root -p --execute="source sql/create_table.sql"
 
 脚本创建 `appforge` 数据库及用户、应用、版本、对话、记忆、封面任务和附件等表。部分建表语句不能重复执行，初始化脚本不是升级脚本。
 
-**已有数据库**：先备份数据库与 `tmp/`，只执行尚未应用的迁移。依次参照 [工作台升级](docs/03-app-workspace.md)、[对话历史](docs/04-chat-history.md)、[记忆摘要](docs/05-chat-conversation-extensions.md) 和 [封面升级](docs/08-app-cover.md)。模型凭据基础执行 [BYOK 迁移](sql/migrations/20261216_byok.sql) 和 [多 Provider 选择迁移](sql/migrations/20261217_ai_providers.sql)；生成失败诊断执行 [生成错误迁移](sql/migrations/20261217_generation_errors.sql)；若缺少附件表，按 [生成体验扩展](docs/10-generation-experience-design.md) 补建 `app_attachment`，不要重跑整份初始化 SQL。
+**已有数据库**：先备份数据库与 `tmp/`，只执行尚未应用的迁移。依次参照 [工作台升级](docs/03-app-workspace.md)、[对话历史](docs/04-chat-history.md)、[记忆摘要](docs/05-chat-conversation-extensions.md) 和 [封面升级](docs/08-app-cover.md)。模型凭据基础执行 [BYOK 迁移](sql/migrations/20261216_byok.sql) 和 [多 Provider 选择迁移](sql/migrations/20261217_ai_providers.sql)；生成失败诊断执行 [生成错误迁移](sql/migrations/20261217_generation_errors.sql)；源码自愈执行 [自愈快照迁移](sql/migrations/20261218_self_heal.sql)；若缺少附件表，按 [生成体验扩展](docs/10-generation-experience-design.md) 补建 `app_attachment`，不要重跑整份初始化 SQL。
 
 ### 3. 配置后端
 
@@ -472,6 +474,7 @@ npm run build
 | 账号与使用帮助 | [账号设置](docs/14-account-settings.md) · [使用指南](docs/15-usage-guide.md) · [密码找回](docs/16-authentication-and-recovery.md) |
 | 后端工程 | [单体说明](appforge-backend/README.md) · [微服务运行、网关路由与排障](appforge-microservices/README.md) |
 | 生成失败诊断 | [错误提取、分类与受限日志](docs/18-generation-errors.md) |
+| 源码自愈 | [独立工作区、限制与页面检查](docs/19-source-self-heal.md) |
 
 ## 第三方声明
 

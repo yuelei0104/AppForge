@@ -192,6 +192,7 @@ public class AppGenerationService {
                                 progress,
                                 onFileChange,
                                 mode);
+            if (job.project != null) job.project.taskId(job.token);
         } catch (RuntimeException error) {
             jobs.remove(id, job);
             GenerationFailure failure = fail(id, job, error);

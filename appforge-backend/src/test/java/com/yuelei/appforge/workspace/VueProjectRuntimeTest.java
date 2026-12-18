@@ -191,6 +191,14 @@ class VueProjectRuntimeTest {
             assertTrue(compiled.keySet().stream().anyMatch(p -> p.matches("dist/assets/.*\\.js")));
             assertTrue(compiled.keySet().stream().anyMatch(p -> p.matches("dist/assets/.*\\.css")));
             assertEquals(source, VueProjectFiles.sources(task.result()));
+            if ("1".equals(System.getenv("APPFORGE_PAGE_CHECK_TEST"))) {
+                var checker = new VuePageChecker();
+                String chrome = System.getenv("APPFORGE_PAGE_CHECK_CHROME");
+                if (chrome != null && !chrome.isBlank())
+                    ReflectionTestUtils.setField(checker, "configuredChromeBinary", chrome);
+                checker.check(task, source, compiled);
+                System.out.println("PAGE_CHECK_VERIFIED");
+            }
             Path evidence = Path.of("target/vue-runtime-evidence");
             for (var entry : compiled.entrySet()) {
                 Path file = evidence.resolve(entry.getKey());

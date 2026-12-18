@@ -517,6 +517,142 @@ class VueProjectTest {
     }
 
     @Test
+    void selfHealedResultIsWhatTheGenerationCommitsAsTheNextVersion() throws Exception {
+        var f = fixture();
+        f.jdbc.update(
+                "UPDATE app SET"
+                    + " codeGenType='vue_project',generationStatus='GENERATING',generationToken='base'"
+                    + " WHERE id=?",
+                f.id);
+        var baseline = new LinkedHashMap<>(source());
+        baseline.putAll(runtime());
+        f.workspace.complete(f.id, "base", baseline, "初版");
+        var builder =
+                new VueProjectBuilder() {
+                    @Override
+                    public Map<String, String> build(ProjectTask task) {
+                        task.seal();
+                        throw new com.yuelei.appforge.workspace.error.BuildFailureException(
+                                new com.yuelei.appforge.workspace.error.GenerationFailure(
+                                        null,
+                                        "SOURCE",
+                                        "SOURCE_SYNTAX_ERROR",
+                                        "BUILD",
+                                        "Vue 源码存在语法错误",
+                                        "src/App.vue",
+                                        2,
+                                        1,
+                                        "broken",
+                                        false,
+                                        "请检查语法后重试"),
+                                "syntax failure");
+                    }
+                };
+        var gen = f.generation(reactor.core.publisher.Flux.never());
+        var model = new ScriptModel();
+        model.editing = true;
+        var runner = runner(model, builder);
+        var healedSources = new LinkedHashMap<>(source());
+        healedSources.put("src/App.vue", "<script setup>const fixed = 1</script><template><div /></template>");
+        var healer =
+                new VueSelfHealer() {
+                    @Override
+                    public SelfHealResult heal(
+                            long appId,
+                            ProjectTask original,
+                            String request,
+                            Throwable error,
+                            com.yuelei.appforge.ai.credential.AiCredential credential) {
+                        return new SelfHealResult(healedSources, runtime(), 1);
+                    }
+                };
+        ReflectionTestUtils.setField(runner, "selfHealer", healer);
+        ReflectionTestUtils.setField(gen, "projectRunner", runner);
+        String finalText =
+                gen.generate(f.workspace.requireApp(f.id), "修改")
+                        .blockLast(Duration.ofSeconds(10));
+        assertEquals(2, f.workspace.requireApp(f.id).getCurrentVersion());
+        assertEquals("SUCCEEDED", f.workspace.requireApp(f.id).getGenerationStatus());
+        assertEquals(
+                healedSources.get("src/App.vue"),
+                f.workspace.files(f.id, 2).get("src/App.vue"));
+        assertEquals(runtime().get("dist/index.html"), f.workspace.files(f.id, 2).get("dist/index.html"));
+        assertTrue(finalText.contains("已自动修复 1 轮"));
+    }
+
+    @Test
+    void failedSelfHealKeepsThePreviousVersionUntouched() {
+        var f = fixture();
+        f.jdbc.update(
+                "UPDATE app SET"
+                    + " codeGenType='vue_project',generationStatus='GENERATING',generationToken='base'"
+                    + " WHERE id=?",
+                f.id);
+        var baseline = new LinkedHashMap<>(source());
+        baseline.putAll(runtime());
+        f.workspace.complete(f.id, "base", baseline, "初版");
+        var builder =
+                new VueProjectBuilder() {
+                    @Override
+                    public Map<String, String> build(ProjectTask task) {
+                        task.seal();
+                        throw new com.yuelei.appforge.workspace.error.BuildFailureException(
+                                new com.yuelei.appforge.workspace.error.GenerationFailure(
+                                        null,
+                                        "SOURCE",
+                                        "SOURCE_SYNTAX_ERROR",
+                                        "BUILD",
+                                        "Vue 源码存在语法错误",
+                                        "src/App.vue",
+                                        2,
+                                        1,
+                                        "broken",
+                                        false,
+                                        "请检查语法后重试"),
+                                "syntax failure");
+                    }
+                };
+        var gen = f.generation(reactor.core.publisher.Flux.never());
+        var model = new ScriptModel();
+        model.editing = true;
+        var runner = runner(model, builder);
+        var healer =
+                new VueSelfHealer() {
+                    @Override
+                    public SelfHealResult heal(
+                            long appId,
+                            ProjectTask original,
+                            String request,
+                            Throwable error,
+                            com.yuelei.appforge.ai.credential.AiCredential credential) {
+                        throw new com.yuelei.appforge.workspace.error.BuildFailureException(
+                                new com.yuelei.appforge.workspace.error.GenerationFailure(
+                                        "task-failed-heal",
+                                        "SOURCE",
+                                        "SOURCE_SELF_HEAL_FAILED",
+                                        "REPAIR",
+                                        "自动修复未能修复源码错误，已保留旧版本",
+                                        "src/App.vue",
+                                        2,
+                                        1,
+                                        "broken",
+                                        false,
+                                        "可手动调整需求后重试"),
+                                "heal log");
+                    }
+                };
+        ReflectionTestUtils.setField(runner, "selfHealer", healer);
+        ReflectionTestUtils.setField(gen, "projectRunner", runner);
+        assertThrows(
+                RuntimeException.class,
+                () -> gen.generate(f.workspace.requireApp(f.id), "修改").blockLast(Duration.ofSeconds(10)));
+        assertEquals(1, f.workspace.requireApp(f.id).getCurrentVersion());
+        assertEquals(baseline, f.workspace.files(f.id, 1));
+        assertEquals("FAILED", f.workspace.requireApp(f.id).getGenerationStatus());
+        assertTrue(f.workspace.requireApp(f.id).getGenerationError().contains("自动修复"));
+    }
+
+    @Test
     void compiledAssetsRespectVisibilityAndPrivatePreviewInlinesModules() {
         var f = fixture();
         f.jdbc.update(

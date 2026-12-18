@@ -22,6 +22,7 @@ public class VueProjectRunner {
 
     @Resource private VueProjectBuilder builder;
     @Resource private com.yuelei.appforge.ai.tools.ToolManager toolManager;
+    @Resource private VueSelfHealer selfHealer;
 
     public Flux<String> stream(
             long appId,
@@ -74,8 +75,32 @@ public class VueProjectRunner {
                                                 return reactor.core.publisher.Mono.fromCallable(
                                                                 () -> {
                                                                     task.check();
-                                                                    task.complete(
-                                                                            builder.build(task));
+                                                                    int healedRounds = 0;
+                                                                    try {
+                                                                        task.complete(
+                                                                                builder.build(task));
+                                                                    } catch (RuntimeException error) {
+                                                                        task.check();
+                                                                        if (selfHealer == null) throw error;
+                                                                        VueSelfHealer.SelfHealResult repaired =
+                                                                                selfHealer.heal(
+                                                                                        appId,
+                                                                                        task,
+                                                                                        request,
+                                                                                        error,
+                                                                                        credential);
+                                                                        if (repaired == null) throw error;
+                                                                        task.completeRepair(
+                                                                                repaired.sources(),
+                                                                                repaired.runtime());
+                                                                        healedRounds = repaired.rounds();
+                                                                        task.event(
+                                                                                "build",
+                                                                                "build",
+                                                                                "",
+                                                                                "SUCCEEDED",
+                                                                                "构建网站已完成（自动修复）");
+                                                                    }
                                                                     return cn.hutool.json.JSONUtil
                                                                             .toJsonStr(
                                                                                     new com.yuelei
@@ -85,7 +110,11 @@ public class VueProjectRunner {
                                                                                             .message
                                                                                             .AiResponseMessage(
                                                                                             "\n"
-                                                                                                + "网站已生成完成。"));
+                                                                                                + (healedRounds > 0
+                                                                                                        ? "网站已生成完成（已自动修复 "
+                                                                                                                + healedRounds
+                                                                                                                + " 轮）。"
+                                                                                                        : "网站已生成完成。")));
                                                                 })
                                                         .subscribeOn(Schedulers.boundedElastic());
                                             }))
