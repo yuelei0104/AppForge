@@ -63,6 +63,7 @@
 - `VuePageCheckerTest`：路由提取、资源引用检查；设置 `APPFORGE_PAGE_CHECK_TEST=1` 和 `APPFORGE_PAGE_CHECK_CHROME` 时执行真实 Chrome 的入口渲染和未捕获脚本异常检查，并验证实际打开 `/about` 路由时能捕获该路由异常。
 - `VueProjectRuntimeTest`：设置 `APPFORGE_DOCKER_TEST=true`、`APPFORGE_PAGE_CHECK_TEST=1`、`APPFORGE_PAGE_CHECK_CHROME` 后，对真实 Docker 构建出的 Vue 项目执行页面检查。
 - `VueProjectTest`：修复结果才能提交下一版本；修复失败不产生新版本并保留旧版本。
+- `VueSelfHealLiveTest`（显式启用）：真实模型修复固定语法错误样例，记录轮数、耗时、Token、前后源码和版本状态；本次结果见 [真实模型验收记录](20-self-heal-acceptance.md)。
 - 自愈证据使用 H2 真实事务测试；数据库迁移为 `sql/migrations/20261218_self_heal.sql`。
 
 ## 验证边界
@@ -71,4 +72,4 @@
 
 1. **受控修复回归**：`VueSelfHealerTest` 用受控的修复调用、构建器和页面检查替身验证修复循环、指纹、预算、取消、证据和失败安全停止；`VueProjectTest` 验证版本提交边界。这些测试不证明真实模型一定能修好代码。
 2. **真实 Docker + Chrome 构建产物检查**：`VueProjectRuntimeTest` 使用真实固定镜像和真实 Chrome 检查已通过审查的 Vue 样本；已验证真实构建和页面检查，但修复调用仍是受控替身。
-3. **真实模型端到端自愈**：尚未执行。待用固定语法错误样例记录修复前后代码、轮数、耗时、Token 和最终版本状态；在此之前，本功能应称为“源码自愈第一版已实现，受控回归通过，待真实模型端到端验收”。
+3. **真实模型端到端自愈**：已执行固定语法错误样例。真实 DeepSeek 模型第一轮修复成功，记录为 1 轮、6693 ms、228 个输出 Token，修复后源码与原始样本一致，验收工作区提交 `version=1`、状态 `SUCCEEDED`。详见 [真实模型验收记录](20-self-heal-acceptance.md)。该结果只证明这个固定样例可修复，不代表所有源码错误都能修复。
