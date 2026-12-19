@@ -54,6 +54,10 @@ create table if not exists app
   generationStatus varchar(16) NOT NULL DEFAULT 'IDLE',
   generationError varchar(512) NOT NULL DEFAULT '',
   generationToken varchar(36) NOT NULL DEFAULT '',
+  generationOwner varchar(128) NOT NULL DEFAULT '',
+  leaseGeneration bigint NOT NULL DEFAULT 0,
+  leaseUntil datetime(3) NULL,
+  cancelRequested tinyint NOT NULL DEFAULT 0,
   currentVersion int NOT NULL DEFAULT 0,
   deployedVersion int NOT NULL DEFAULT 0,
   deploymentStatus varchar(16) NOT NULL DEFAULT 'OFFLINE',
@@ -77,12 +81,14 @@ CREATE TABLE app_version (
   id bigint AUTO_INCREMENT PRIMARY KEY,
   appId bigint NOT NULL,
   versionNo int NOT NULL,
+  versionId varchar(36) NOT NULL,
   kind varchar(16) NOT NULL,
   sourceVersion int NULL,
   summary varchar(256) NOT NULL DEFAULT '',
   codeFiles longtext NOT NULL,
   createTime datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_app_version(appId,versionNo)
+  UNIQUE KEY uk_app_version(appId,versionNo),
+  UNIQUE KEY uk_app_version_id(versionId)
 ) COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE app_file_cleanup (
   appId bigint PRIMARY KEY,

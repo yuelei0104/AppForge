@@ -28,7 +28,11 @@ public class AppVO implements Serializable {
 
     private Integer currentVersion;
 
+    private String currentVersionId;
+
     private Integer deployedVersion;
+
+    private String deployedVersionId;
 
     private String deploymentStatus;
 

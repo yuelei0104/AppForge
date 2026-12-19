@@ -9,6 +9,7 @@ import { buildDiffRows } from '@/utils/versionDiff'
 const props = defineProps<{
   appId: string
   version?: number
+  versionId?: string
   liveFiles: Record<string, string>
   deletedFiles: Record<string, boolean>
   truncatedFiles: Record<string, boolean>
@@ -83,7 +84,7 @@ async function load() {
   }
   loading.value = true
   try {
-    const res = await getVersionFiles(props.appId, props.version)
+    const res = await getVersionFiles(props.appId, props.version, props.versionId)
     if (res.data.code !== 0) throw new Error(res.data.message || '读取代码失败')
     files.value = res.data.data || {}
     if (!selected.value || !allFiles.value[selected.value]) {
@@ -100,7 +101,7 @@ async function load() {
 }
 
 watch(
-  () => [props.appId, props.version],
+  () => [props.appId, props.version, props.versionId],
   () => {
     selected.value = ''
     void load()

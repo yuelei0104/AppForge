@@ -364,6 +364,10 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         AppVO appVO = new AppVO();
         BeanUtil.copyProperties(app, appVO, "tags");
         appVO.setTags(AppPolicy.decodeTags(app.getTags()));
+        if (workspace != null) {
+            appVO.setCurrentVersionId(workspace.versionId(app.getId(), app.getCurrentVersion()));
+            appVO.setDeployedVersionId(workspace.versionId(app.getId(), app.getDeployedVersion()));
+        }
         // 关联查询用户信息
         Long userId = app.getUserId();
         if (userId != null) {
@@ -395,6 +399,14 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
                                     // 列表不返回初始提示词或模型错误，减少公开信息暴露。
                                     appVO.setInitPrompt(null);
                                     appVO.setGenerationError(null);
+                                    if (workspace != null) {
+                                        appVO.setCurrentVersionId(
+                                                workspace.versionId(
+                                                        app.getId(), app.getCurrentVersion()));
+                                        appVO.setDeployedVersionId(
+                                                workspace.versionId(
+                                                        app.getId(), app.getDeployedVersion()));
+                                    }
                                     UserVO userVO = userVOMap.get(app.getUserId());
                                     appVO.setUser(userVO);
                                     return appVO;
@@ -742,9 +754,14 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
     @Override
     public String deployApp(Long appId, User loginUser) {
+        return deployApp(appId, null, loginUser);
+    }
+
+    @Override
+    public String deployApp(Long appId, String versionId, User loginUser) {
         ThrowUtils.throwIf(appId == null, ErrorCode.PARAMS_ERROR);
         AppPolicy.owner(getAppById(appId), loginUser);
-        return workspace.deploy(appId, loginUser);
+        return workspace.deploy(appId, versionId, loginUser);
     }
 
     /** Compatibility entry point: screenshot targets are always fixed database versions. */

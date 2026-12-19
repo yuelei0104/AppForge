@@ -86,6 +86,7 @@ Vue 工程通过受限文件工具读写源码，再由平台固定的 Docker �
 生成失败会保存结构化诊断并显示分类、源码位置、代码片段和处理建议；用户取消仍显示为“已取消”，不生成错误卡片。完整构建日志仅所有者或管理员可访问并自动过期。详见 [生成失败诊断](docs/18-generation-errors.md)。
 
 第 6 周只对 `SOURCE` 错误开放自动修复：失败工作区快照后，在独立临时工程中受限修复，最多两轮；修改限制由程序强制执行，修复后必须重新构建并通过页面加载检查，成功才提交新版本。详见 [源码自愈第一版](docs/19-source-self-heal.md)。
+第 7 周为版本增加稳定 `versionId`、候选目录、生成租约与持久化取消，预览/导出/发布绑定版本标识；多实例文件共享仍不在本期范围。详见 [版本原子性与任务租约](docs/21-version-lease-consistency.md)。
 
 ### 公开作品与精选
 
@@ -237,7 +238,7 @@ mysql -h 127.0.0.1 -P 3306 -u root -p --execute="source sql/create_table.sql"
 
 脚本创建 `appforge` 数据库及用户、应用、版本、对话、记忆、封面任务和附件等表。部分建表语句不能重复执行，初始化脚本不是升级脚本。
 
-**已有数据库**：先备份数据库与 `tmp/`，只执行尚未应用的迁移。依次参照 [工作台升级](docs/03-app-workspace.md)、[对话历史](docs/04-chat-history.md)、[记忆摘要](docs/05-chat-conversation-extensions.md) 和 [封面升级](docs/08-app-cover.md)。模型凭据基础执行 [BYOK 迁移](sql/migrations/20261216_byok.sql) 和 [多 Provider 选择迁移](sql/migrations/20261217_ai_providers.sql)；生成失败诊断执行 [生成错误迁移](sql/migrations/20261217_generation_errors.sql)；源码自愈执行 [自愈快照迁移](sql/migrations/20261218_self_heal.sql)；若缺少附件表，按 [生成体验扩展](docs/10-generation-experience-design.md) 补建 `app_attachment`，不要重跑整份初始化 SQL。
+**已有数据库**：先备份数据库与 `tmp/`，只执行尚未应用的迁移。依次参照 [工作台升级](docs/03-app-workspace.md)、[对话历史](docs/04-chat-history.md)、[记忆摘要](docs/05-chat-conversation-extensions.md) 和 [封面升级](docs/08-app-cover.md)。模型凭据基础执行 [BYOK 迁移](sql/migrations/20261216_byok.sql) 和 [多 Provider 选择迁移](sql/migrations/20261217_ai_providers.sql)；生成失败诊断执行 [生成错误迁移](sql/migrations/20261217_generation_errors.sql)；源码自愈执行 [自愈快照迁移](sql/migrations/20261218_self_heal.sql)；第 7 周执行 [版本与租约迁移](sql/migrations/20261219_week7_versions_leases.sql)；若缺少附件表，按 [生成体验扩展](docs/10-generation-experience-design.md) 补建 `app_attachment`，不要重跑整份初始化 SQL。
 
 ### 3. 配置后端
 
@@ -475,6 +476,7 @@ npm run build
 | 后端工程 | [单体说明](appforge-backend/README.md) · [微服务运行、网关路由与排障](appforge-microservices/README.md) |
 | 生成失败诊断 | [错误提取、分类与受限日志](docs/18-generation-errors.md) |
 | 源码自愈 | [独立工作区、限制与页面检查](docs/19-source-self-heal.md) |
+| 版本与租约 | [稳定 versionId、候选目录、租约与安全清理](docs/21-version-lease-consistency.md) |
 
 ## 第三方声明
 

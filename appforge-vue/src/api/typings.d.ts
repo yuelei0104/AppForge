@@ -21,6 +21,7 @@ declare namespace API {
 
   type AppDeployRequest = {
     appId?: string | number
+    versionId?: string
   }
 
   type AppQueryRequest = {
@@ -72,7 +73,9 @@ declare namespace API {
     generationStatus?: string
     generationError?: string
     currentVersion?: number
+    currentVersionId?: string
     deployedVersion?: number
+    deployedVersionId?: string
     deploymentStatus?: string
     featureStatus?: string
     featureReason?: string

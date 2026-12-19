@@ -18,6 +18,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,10 @@ import java.net.http.HttpConnectTimeoutException;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -38,12 +43,23 @@ import java.util.function.LongSupplier;
 @Service
 @Slf4j
 public class AppGenerationService {
+    private static final String INSTANCE_ID = UUID.randomUUID().toString().substring(0, 8);
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private AppWorkspaceService workspace;
     @Resource private AiCodeGeneratorFacade generator;
     @Resource private VueProjectRunner projectRunner;
     @Resource private AiResponseCacheService aiResponseCache;
     @Resource private GenerationErrorService generationErrors;
+    @Value("${appforge.generation.lease-seconds:90}")
+    private long leaseSeconds = 90;
+
+    private final ScheduledExecutorService leaseScheduler =
+            Executors.newSingleThreadScheduledExecutor(
+                    runnable -> {
+                        Thread thread = new Thread(runnable, "appforge-generation-lease");
+                        thread.setDaemon(true);
+                        return thread;
+                    });
     private final Map<Long, Job> jobs = new ConcurrentHashMap<>();
 
     private static final class Job {
@@ -51,6 +67,10 @@ public class AppGenerationService {
         final Sinks.One<String> stop = Sinks.one();
         final AtomicBoolean stopped = new AtomicBoolean();
         final StringBuilder code = new StringBuilder();
+        long leaseGeneration;
+        int baseVersion;
+        String owner;
+        ScheduledFuture<?> heartbeat;
         ProjectTask project;
         GenerationMode mode;
         AiCredential credential;
@@ -62,8 +82,101 @@ public class AppGenerationService {
     public void recoverInterrupted() {
         jdbcTemplate.update(
                 "UPDATE app SET"
-                    + " generationStatus='FAILED',generationError='服务重启中断了生成，请重新生成',generationToken=''"
-                    + " WHERE generationStatus='GENERATING'");
+                    + " generationStatus='FAILED',generationError='服务重启中断了生成，请重新生成',"
+                    + "generationToken='',generationOwner='',leaseUntil=NULL,cancelRequested=0"
+                    + " WHERE generationStatus='GENERATING' AND (leaseUntil IS NULL OR leaseUntil<=NOW())");
+    }
+
+    private LocalDateTime dbNow() {
+        return jdbcTemplate.queryForObject("SELECT NOW()", LocalDateTime.class);
+    }
+
+    /** 原子认领：过期租约先判中断；状态条件、递增租约代次和基础版本共同防止并发提交。 */
+    private void claim(long id, int baseline, Job job) {
+        LocalDateTime now = dbNow();
+        jdbcTemplate.update(
+                "UPDATE app SET generationStatus='FAILED',"
+                        + "generationError='任务租约已过期，请重新生成',generationToken='',"
+                        + "generationOwner='',leaseUntil=NULL,cancelRequested=0,updateTime=?"
+                        + " WHERE id=? AND generationStatus='GENERATING'"
+                        + " AND (leaseUntil IS NULL OR leaseUntil<=?)",
+                now,
+                id,
+                now);
+        int changed =
+                jdbcTemplate.update(
+                        "UPDATE app SET"
+                                + " generationStatus='GENERATING',generationToken=?,"
+                                + "generationOwner=?,leaseGeneration=leaseGeneration+1,"
+                                + "leaseUntil=?,generationError='',cancelRequested=0,updateTime=?"
+                                + " WHERE id=? AND isDelete=0 AND generationStatus<>'GENERATING'"
+                                + " AND currentVersion=?",
+                        job.token,
+                        INSTANCE_ID,
+                        now.plusSeconds(Math.max(1, leaseSeconds)),
+                        now,
+                        id,
+                        baseline);
+        ThrowUtils.throwIf(changed != 1, ErrorCode.OPERATION_ERROR, "该应用正在生成，请刷新状态");
+        job.claimed = true;
+        job.owner = INSTANCE_ID;
+        job.baseVersion = baseline;
+        job.leaseGeneration =
+                Objects.requireNonNull(
+                        jdbcTemplate.queryForObject(
+                                "SELECT leaseGeneration FROM app WHERE id=? AND generationToken=?",
+                                Long.class,
+                                id,
+                                job.token));
+        scheduleHeartbeat(id, job);
+    }
+
+    private void scheduleHeartbeat(long id, Job job) {
+        long interval = Math.max(1, Math.min(30, leaseSeconds / 3));
+        job.heartbeat =
+                leaseScheduler.scheduleAtFixedRate(
+                        () -> renewLease(id, job), interval, interval, TimeUnit.SECONDS);
+    }
+
+    private void renewLease(long id, Job job) {
+        try {
+            LocalDateTime now = dbNow();
+            int changed =
+                    jdbcTemplate.update(
+                            "UPDATE app SET leaseUntil=?,updateTime=? WHERE id=?"
+                                    + " AND generationStatus='GENERATING' AND generationToken=?"
+                                    + " AND leaseGeneration=? AND leaseUntil>? AND cancelRequested=0",
+                            now.plusSeconds(Math.max(1, leaseSeconds)),
+                            now,
+                            id,
+                            job.token,
+                            job.leaseGeneration,
+                            now);
+            if (changed != 1) cancelLostLease(id, job);
+        } catch (RuntimeException error) {
+            log.warn("生成任务续租失败 appId={} taskId={}", id, job.token, error);
+        }
+    }
+
+    private void cancelLostLease(long id, Job job) {
+        if (job.stopped.get()) return;
+        job.stopped.set(true);
+        if (job.project != null) job.project.cancel();
+        job.stop.tryEmitValue("stop");
+        LocalDateTime now = dbNow();
+        jdbcTemplate.update(
+                "UPDATE app SET generationStatus='STOPPED',generationError='生成已停止',"
+                        + "generationToken='',generationOwner='',leaseUntil=NULL,cancelRequested=0,"
+                        + "updateTime=? WHERE id=? AND generationToken=? AND leaseGeneration=?"
+                        + " AND generationStatus='GENERATING'",
+                now,
+                id,
+                job.token,
+                job.leaseGeneration);
+    }
+
+    private static void stopHeartbeat(Job job) {
+        if (job.heartbeat != null) job.heartbeat.cancel(false);
     }
 
     public Flux<String> generate(App app, String message) {
@@ -155,16 +268,7 @@ public class AppGenerationService {
                 jobs.putIfAbsent(id, job) != null, ErrorCode.OPERATION_ERROR, "该应用正在生成，请先停止");
         final String request;
         try {
-            int changed =
-                    jdbcTemplate.update(
-                            "UPDATE app SET"
-                                + " generationStatus='GENERATING',generationToken=?,generationError='',updateTime=?"
-                                + " WHERE id=? AND isDelete=0 AND generationStatus<>'GENERATING'",
-                            job.token,
-                            LocalDateTime.now(),
-                            id);
-            ThrowUtils.throwIf(changed != 1, ErrorCode.OPERATION_ERROR, "该应用正在生成，请刷新状态");
-            job.claimed = true;
+            claim(id, baseline, job);
             // 先认领任务再读取上下文，阻止回退/发布与上下文读取之间发生竞争。
             request = context(workspace.requireApp(id), message);
             log.info(
@@ -194,6 +298,7 @@ public class AppGenerationService {
                                 mode);
             if (job.project != null) job.project.taskId(job.token);
         } catch (RuntimeException error) {
+            stopHeartbeat(job);
             jobs.remove(id, job);
             GenerationFailure failure = fail(id, job, error);
             if (failure != null) throw new GenerationFailureException(error, failure);
@@ -257,6 +362,7 @@ public class AppGenerationService {
                 .doOnCancel(() -> markStopped(id, job))
                 .doFinally(
                         signal -> {
+                            stopHeartbeat(job);
                             jobs.remove(id, job);
                             if (job.project != null) projectRunner.close(job.project);
                         });
@@ -282,7 +388,14 @@ public class AppGenerationService {
                 job.project == null
                         ? parse(job.code.toString(), app.getCodeGenType())
                         : job.project.result();
-        workspace.complete(app.getId(), job.token, files, message);
+        workspace.complete(
+                app.getId(),
+                job.token,
+                job.leaseGeneration,
+                job.baseVersion,
+                files,
+                message);
+        stopHeartbeat(job);
         if (!isUserCredential(job.credential)
                 && isCacheableCreate(job.mode, message, app)
                 && aiResponseCache != null) {
@@ -358,13 +471,16 @@ public class AppGenerationService {
         }
         jdbcTemplate.update(
                 "UPDATE app SET"
-                    + " generationStatus=?,generationError=?,generationToken='',updateTime=? WHERE"
-                    + " id=? AND generationToken=? AND generationStatus='GENERATING'",
+                    + " generationStatus=?,generationError=?,generationToken='',generationOwner='',"
+                    + "leaseUntil=NULL,cancelRequested=0,updateTime=? WHERE"
+                    + " id=? AND generationToken=? AND generationStatus='GENERATING'"
+                    + " AND leaseGeneration=?",
                 state,
                 reason,
                 LocalDateTime.now(),
                 id,
-                job.token);
+                job.token,
+                job.leaseGeneration);
         if (!stopped) {
             if (failure != null)
                 log.warn(
@@ -420,9 +536,9 @@ public class AppGenerationService {
             job.stop.tryEmitValue("stop");
         } else
             jdbcTemplate.update(
-                    "UPDATE app SET"
-                        + " generationStatus='STOPPED',generationToken='',generationError='生成已停止'"
-                        + " WHERE id=? AND generationStatus='GENERATING'",
+                    "UPDATE app SET cancelRequested=1,updateTime=?"
+                            + " WHERE id=? AND generationStatus='GENERATING'",
+                    dbNow(),
                     id);
         return true;
     }
@@ -430,13 +546,17 @@ public class AppGenerationService {
     private void markStopped(long id, Job job) {
         job.stopped.set(true);
         if (job.project != null) job.project.cancel();
+        stopHeartbeat(job);
         jdbcTemplate.update(
                 "UPDATE app SET"
-                    + " generationStatus='STOPPED',generationToken='',generationError='生成已停止',updateTime=?"
-                    + " WHERE id=? AND generationToken=? AND generationStatus='GENERATING'",
+                    + " generationStatus='STOPPED',generationToken='',generationOwner='',"
+                    + "leaseUntil=NULL,cancelRequested=0,generationError='生成已停止',updateTime=?"
+                    + " WHERE id=? AND generationToken=? AND leaseGeneration=?"
+                    + " AND generationStatus='GENERATING'",
                 LocalDateTime.now(),
                 id,
-                job.token);
+                job.token,
+                job.leaseGeneration);
     }
 
     public static Map<String, String> parse(String text, String type) {

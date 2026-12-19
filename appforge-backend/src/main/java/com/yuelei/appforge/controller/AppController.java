@@ -131,13 +131,19 @@ public class AppController {
                     throws java.io.IOException {
         var app = workspace.requireApp(appId);
         AppPolicy.manage(app, userService.getLoginUser(request));
-        ThrowUtils.throwIf(
-                app.getCurrentVersion() == null || app.getCurrentVersion() < 1,
-                ErrorCode.OPERATION_ERROR,
-                "暂无可下载的源码");
-        var files =
-                workspace.versionFiles(
-                        appId, app.getCurrentVersion(), userService.getLoginUser(request));
+        String versionId = request.getParameter("versionId");
+        Map<String, String> files;
+        if (versionId != null && !versionId.isBlank()) {
+            files = workspace.versionFiles(appId, versionId, userService.getLoginUser(request));
+        } else {
+            ThrowUtils.throwIf(
+                    app.getCurrentVersion() == null || app.getCurrentVersion() < 1,
+                    ErrorCode.OPERATION_ERROR,
+                    "暂无可下载的源码");
+            files =
+                    workspace.versionFiles(
+                            appId, app.getCurrentVersion(), userService.getLoginUser(request));
+        }
         if (!"vue_project".equals(app.getCodeGenType())) {
             files = new java.util.LinkedHashMap<>(files);
             files.put("index.html", AppPageRenderer.prepareNativeAssets(files, false));
@@ -387,7 +393,9 @@ public class AppController {
     public BaseResponse<String> deployApp(
             @RequestBody AppDeployRequest body, HttpServletRequest request) {
         ThrowUtils.throwIf(body == null, ErrorCode.PARAMS_ERROR);
-        String key = appService.deployApp(body.getAppId(), userService.getLoginUser(request));
+        String key =
+                appService.deployApp(
+                        body.getAppId(), body.getVersionId(), userService.getLoginUser(request));
         return ResultUtils.success(
                 ServletUriComponentsBuilder.fromCurrentContextPath()
                         .path("/deploy/")

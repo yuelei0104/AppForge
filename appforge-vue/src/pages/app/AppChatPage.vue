@@ -276,6 +276,7 @@ function handleIframeMessage(event: MessageEvent) {
 window.addEventListener('message', handleIframeMessage)
 function previewAddress(cacheBust = false) {
   const url = new URL(getAppPreviewUrl(appId.value), window.location.origin)
+  if (app.value?.currentVersionId) url.searchParams.set('versionId', app.value.currentVersionId)
   if (isOwner.value) url.searchParams.set('visualEditor', '1')
   if (cacheBust) url.searchParams.set('t', String(Date.now()))
   return url.href
@@ -324,18 +325,18 @@ async function downloadSource() {
   try {
     // 后端直接返回 ZIP 文件流，必须用原生 fetch 才能拿到响应头和二进制内容。
     const downloadUrl = `${API_BASE_URL}/app/download/${encodeURIComponent(id)}`
-    const sourceUrl = `${API_BASE_URL}/app/source/download?appId=${encodeURIComponent(id)}`
-    let response = await fetch(downloadUrl, {
+    const sourceUrl = `${API_BASE_URL}/app/source/download?appId=${encodeURIComponent(id)}${app.value?.currentVersionId ? `&versionId=${encodeURIComponent(app.value.currentVersionId)}` : ''}`
+    const versioned = Boolean(app.value?.currentVersionId)
+    let response = await fetch(versioned ? sourceUrl : downloadUrl, {
       method: 'GET',
       credentials: 'include',
       signal: controller.signal,
     })
-    // 兼容仅保存在 workspace 版本目录中的应用：旧下载接口没有对应目录时改用源码接口。
-    // 旧接口的部分错误以 HTTP 200 + JSON 返回，因此必须同时确认响应确实是 ZIP。
+    // 尚无版本身份的旧项目才走旧下载接口；有版本时源码导出必须绑定 versionId。
     const isZip = (response.headers.get('Content-Type') || '')
       .toLowerCase()
       .includes('application/zip')
-    if (!response.ok || !isZip) {
+    if (!versioned && (!response.ok || !isZip)) {
       response = await fetch(sourceUrl, {
         method: 'GET',
         credentials: 'include',
@@ -1056,7 +1057,7 @@ async function handleDeploy() {
   const sequence = loadSequence
   deployLoading.value = true
   try {
-    const res = await deployApp({ appId: id })
+    const res = await deployApp({ appId: id, versionId: app.value.currentVersionId })
     if (sequence !== loadSequence) {
       return
     }
@@ -1759,6 +1760,7 @@ onBeforeUnmount(() => {
             v-else
             :app-id="appId"
             :version="app?.currentVersion"
+            :version-id="app?.currentVersionId"
             :live-files="liveFiles"
             :deleted-files="deletedFiles"
             :truncated-files="truncatedFiles"

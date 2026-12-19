@@ -36,7 +36,12 @@ public class StaticResourceController {
             boolean editor =
                     "1".equals(request.getParameter("visualEditor"))
                             && AppPolicy.isOwner(app, user);
-            return file(workspace.previewFiles(app), fileName, !AppPolicy.isPublic(app), editor);
+            String versionId = request.getParameter("versionId");
+            return file(
+                    workspace.previewFiles(app, versionId),
+                    fileName,
+                    !AppPolicy.isPublic(app),
+                    editor);
         } catch (BusinessException e) {
             return ResponseEntity.notFound().build();
         }

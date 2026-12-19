@@ -40,6 +40,7 @@ const rows = computed(() =>
 const removed = computed(() => rows.value.filter((row) => row.removed).length)
 const added = computed(() => rows.value.filter((row) => row.added).length)
 const selected = computed(() => versions.value.find((v) => v.version === after.value))
+const beforeVersion = computed(() => versions.value.find((v) => v.version === before.value))
 const compareReady = ref(false)
 async function load() {
   const token = ++sequence
@@ -71,8 +72,8 @@ async function compare() {
   comparing.value = true
   try {
     const [a, b] = await Promise.all([
-      getVersionFiles(props.appId, before.value),
-      getVersionFiles(props.appId, after.value),
+      getVersionFiles(props.appId, before.value, beforeVersion.value?.versionId),
+      getVersionFiles(props.appId, after.value, selected.value?.versionId),
     ])
     if (token !== compareSequence) return
     if (a.data.code !== 0 || b.data.code !== 0)
@@ -93,7 +94,7 @@ async function restore() {
   if (!after.value || restoring.value || props.busy || !compareReady.value) return
   restoring.value = true
   try {
-    const res = await rollbackVersion(props.appId, after.value)
+    const res = await rollbackVersion(props.appId, after.value, selected.value?.versionId)
     if (res.data.code !== 0) throw new Error(res.data.message)
     message.success(`已恢复为新版本 v${res.data.data}，已部署网站保持不变`)
     emit('restored')

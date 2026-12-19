@@ -37,7 +37,14 @@ public class AppWorkspaceController {
 
     @GetMapping("/version/files")
     public BaseResponse<Map<String, String>> files(
-            @RequestParam long appId, @RequestParam int version, HttpServletRequest request) {
+            @RequestParam long appId,
+            @RequestParam(required = false) Integer version,
+            @RequestParam(required = false) String versionId,
+            HttpServletRequest request) {
+        if (versionId != null && !versionId.isBlank())
+            return ResultUtils.success(
+                    workspace.versionFiles(appId, versionId, userService.getLoginUser(request)));
+        ThrowUtils.throwIf(version == null || version < 1, ErrorCode.PARAMS_ERROR, "版本号无效");
         return ResultUtils.success(
                 workspace.versionFiles(appId, version, userService.getLoginUser(request)));
     }
@@ -46,6 +53,9 @@ public class AppWorkspaceController {
     public BaseResponse<Integer> rollback(
             @RequestBody WorkspaceRequest body, HttpServletRequest request) {
         long id = id(body);
+        if (body.getVersionId() != null && !body.getVersionId().isBlank())
+            return ResultUtils.success(
+                    workspace.rollback(id, body.getVersionId(), userService.getLoginUser(request)));
         ThrowUtils.throwIf(
                 body.getVersion() == null || body.getVersion() < 1,
                 ErrorCode.PARAMS_ERROR,

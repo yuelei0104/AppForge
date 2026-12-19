@@ -115,6 +115,8 @@ app:
     driver-path: C:\Users\aimin\.cache\selenium\chromedriver\win64\157.0.8103.38\chromedriver.exe
 
 appforge:
+  generation:
+    lease-seconds: ${APPFORGE_GENERATION_LEASE_SECONDS:90}
   byok:
     providers:
       qwen:

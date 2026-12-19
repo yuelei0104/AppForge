@@ -56,14 +56,17 @@ class AppWorkspaceTest {
                     + " int default 0,description varchar(1000) default '',tags varchar(256)"
                     + " default '',visibility varchar(16) default 'PRIVATE',generationStatus"
                     + " varchar(16) default 'IDLE',generationError varchar(512) default"
-                    + " '',generationToken varchar(36) default '',currentVersion int default"
+                    + " '',generationToken varchar(36) default '',generationOwner varchar(128)"
+                    + " default '',leaseGeneration bigint default 0,leaseUntil timestamp,"
+                    + "cancelRequested int default 0,currentVersion int default"
                     + " 0,deployedVersion int default 0,deploymentStatus varchar(16) default"
                     + " 'OFFLINE',featureStatus varchar(16) default 'NONE',featureReason"
                     + " varchar(256) default '')");
         jdbc.execute(
                 "CREATE TABLE app_version(id bigint auto_increment primary key,appId"
-                    + " bigint,versionNo int,kind varchar(16),sourceVersion int,summary"
-                    + " varchar(256),codeFiles text,createTime timestamp,unique(appId,versionNo))");
+                    + " bigint,versionNo int,versionId varchar(36),kind varchar(16),"
+                    + "sourceVersion int,summary varchar(256),codeFiles text,"
+                    + "createTime timestamp,unique(appId,versionNo),unique(versionId))");
         jdbc.execute(
                 "CREATE TABLE app_file_cleanup(appId bigint primary key,codeGenType"
                         + " varchar(64),deployKey varchar(64),createTime timestamp default"

@@ -93,6 +93,33 @@ public final class ProjectTask implements AutoCloseable {
         }
     }
 
+    /** 只回收超过超时宽限期的孤儿工作区；正常任务在 close 中同步删除。 */
+    public static int cleanupStaleWorkspaces(Path tempBase, java.time.Duration maxAge) {
+        if (tempBase == null || !Files.isDirectory(tempBase)) return 0;
+        long cutoff = System.currentTimeMillis() - maxAge.toMillis();
+        int removed = 0;
+        try (var paths = Files.list(tempBase)) {
+            for (Path dir :
+                    paths.filter(Files::isDirectory)
+                            .filter(path -> path.getFileName().toString().startsWith("appforge-vue-"))
+                            .toList()) {
+                try {
+                    if (Files.getLastModifiedTime(dir).toMillis() >= cutoff) continue;
+                    try (var tree = Files.walk(dir)) {
+                        for (Path path : tree.sorted(Comparator.reverseOrder()).toList())
+                            Files.deleteIfExists(path);
+                    }
+                    removed++;
+                } catch (java.io.IOException error) {
+                    // 仍被进程占用的目录留给下一轮清理。
+                }
+            }
+        } catch (java.io.IOException error) {
+            return removed;
+        }
+        return removed;
+    }
+
     public void check() {
         if (cancelled.get())
             throw new com.yuelei.appforge.workspace.AppGenerationService

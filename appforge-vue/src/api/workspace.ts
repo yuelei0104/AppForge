@@ -23,6 +23,7 @@ export interface GenerationFailureDetail {
   suggestion?: string | null
 }
 export interface AppVersion {
+  versionId: string
   version: number
   kind: string
   sourceVersion?: number
@@ -60,10 +61,15 @@ export const listPublicApps = (body: AppFilters) =>
   request<Response<API.PageAppVO>>('/app/public/list/page/vo', { method: 'POST', data: body })
 export const listVersions = (appId: string) =>
   request<Response<AppVersion[]>>('/app/version/list', { params: { appId } })
-export const getVersionFiles = (appId: string, version: number) =>
-  request<Response<Record<string, string>>>('/app/version/files', { params: { appId, version } })
-export const rollbackVersion = (appId: string, version: number) =>
-  request<Response<number>>('/app/version/rollback', { method: 'POST', data: { appId, version } })
+export const getVersionFiles = (appId: string, version: number, versionId?: string) =>
+  request<Response<Record<string, string>>>('/app/version/files', {
+    params: { appId, version, versionId },
+  })
+export const rollbackVersion = (appId: string, version: number, versionId?: string) =>
+  request<Response<number>>('/app/version/rollback', {
+    method: 'POST',
+    data: { appId, version, versionId },
+  })
 export const stopGeneration = (appId: string) =>
   request<Response<boolean>>('/app/generation/stop', { method: 'POST', data: { appId } })
 export const getLatestGenerationError = (appId: string) =>
