@@ -2,10 +2,19 @@ package com.yuelei.appforge.workspace;
 
 import cn.hutool.json.JSONUtil;
 
+import com.yuelei.appforge.ai.ModelErrorTranslator;
+import com.yuelei.appforge.ai.credential.AiCredential;
+import com.yuelei.appforge.ai.credential.AiCredentialSource;
+import com.yuelei.appforge.ai.credential.AiProvider;
+import com.yuelei.appforge.ai.credential.AiProviderCatalog;
+import com.yuelei.appforge.controller.AiModelMetricsCollector;
 import com.yuelei.appforge.core.parser.MultiFileCodeParser;
 import com.yuelei.appforge.exception.*;
 import com.yuelei.appforge.model.enums.CodeGenTypeEnum;
+import com.yuelei.appforge.monitor.MonitorContext;
+import com.yuelei.appforge.monitor.MonitorContextHolder;
 
+import jakarta.annotation.Resource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -19,6 +28,7 @@ import java.net.URI;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
@@ -43,41 +53,61 @@ public class CancellableCodeStream {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
 
+    @Resource
+    private AiModelMetricsCollector aiModelMetricsCollector;
+
+    @Resource private AiProviderCatalog providerCatalog;
+
     private final HttpClient client =
             HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
 
     public Flux<String> stream(String message, CodeGenTypeEnum type) {
+        return stream(message, type, null);
+    }
+
+    public Flux<String> stream(String message, CodeGenTypeEnum type, AiCredential credential) {
         String resource =
                 type == CodeGenTypeEnum.HTML
                         ? "prompt/codegen-html-system-prompt.txt"
                         : "prompt/codegen-multi-file-system-prompt.txt";
-        if (type != CodeGenTypeEnum.MULTI_FILE) return request(message, resource);
+        if (type != CodeGenTypeEnum.MULTI_FILE) return request(message, resource, credential);
         return Flux.defer(
                 () -> {
                     StringBuilder original = new StringBuilder();
-                    return request(message, resource)
+                    return request(message, resource, credential)
                             .doOnNext(chunk -> appendBounded(original, chunk))
                             .concatWith(
                                     Flux.defer(
                                             () ->
                                                     completeMissingFiles(
-                                                            message, original.toString())));
+                                                            message,
+                                                            original.toString(),
+                                                            credential)));
                 });
     }
 
     /** 每个缺失文件独立请求一次，避免 CSS 与 JavaScript 共用一次输出额度。 */
-    private Flux<String> completeMissingFiles(String message, String original) {
+    private Flux<String> completeMissingFiles(
+            String message, String original, AiCredential credential) {
         var files = new MultiFileCodeParser().parseCode(original);
         if (files.getHtmlCode() == null || files.getHtmlCode().isBlank()) return Flux.empty();
         boolean cssMissing = files.getCssCode() == null || files.getCssCode().isBlank();
         boolean jsMissing = files.getJsCode() == null || files.getJsCode().isBlank();
         StringBuilder context = new StringBuilder(original);
-        Flux<String> css = cssMissing ? completeFile(message, context, "style.css") : Flux.empty();
-        Flux<String> js = jsMissing ? completeFile(message, context, "script.js") : Flux.empty();
+        Flux<String> css =
+                cssMissing ? completeFile(message, context, "style.css", credential) : Flux.empty();
+        Flux<String> js =
+                jsMissing
+                        ? completeFile(message, context, "script.js", credential)
+                        : Flux.empty();
         return css.concatWith(js);
     }
 
-    private Flux<String> completeFile(String message, StringBuilder context, String name) {
+    private Flux<String> completeFile(
+            String message,
+            StringBuilder context,
+            String name,
+            AiCredential credential) {
         return Flux.defer(
                 () -> {
                     boolean css = name.equals("style.css");
@@ -102,7 +132,8 @@ public class CancellableCodeStream {
                             request(
                                             repairRequest,
                                             "prompt/codegen-native-repair-system-prompt.txt",
-                                            "补齐 " + name)
+                                            "补齐 " + name,
+                                            credential)
                                     .doOnNext(chunk -> appendBounded(repair, chunk))
                                     .thenMany(
                                             Flux.defer(
@@ -138,17 +169,75 @@ public class CancellableCodeStream {
         output.append(chunk);
     }
 
-    private Flux<String> request(String message, String resource) {
-        return request(message, resource, "生成网页");
+    private Flux<String> request(String message, String resource, AiCredential credential) {
+        return request(message, resource, "生成网页", credential);
     }
 
-    private Flux<String> request(String message, String resource, String stage) {
+    private Flux<String> request(
+            String message, String resource, String stage, AiCredential credential) {
         return Flux.defer(
                 () -> {
+                    MonitorContext context = MonitorContextHolder.getContext();
+                    Instant startedAt = Instant.now();
+                    String selectedModel = effectiveModel(credential);
+                    if (context != null && aiModelMetricsCollector != null) {
+                        aiModelMetricsCollector.recordRequest(
+                                context.getUserId(),
+                                context.getAppId(),
+                                selectedModel,
+                                "started");
+                    }
+                    return request0(message, resource, stage, credential)
+                            .doOnComplete(
+                                    () ->
+                                            recordModelResult(
+                                                    context,
+                                                    startedAt,
+                                                    selectedModel,
+                                                    "success",
+                                                    null))
+                            .doOnError(
+                                    error ->
+                                            recordModelResult(
+                                                    context,
+                                                    startedAt,
+                                                    selectedModel,
+                                                    "error",
+                                                    error.getMessage()));
+                });
+    }
+
+    private Flux<String> request0(
+            String message,
+            String resource,
+            String stage,
+            AiCredential credential) {
+        return Flux.defer(
+                () -> {
+                    boolean providerKey = credential != null && credential.usesProviderModel();
+                    AiCredentialSource errorSource =
+                            credential == null ? AiCredentialSource.PLATFORM : credential.source();
+                    String effectiveKey = providerKey ? credential.apiKey() : apiKey;
+                    AiProviderCatalog.Definition definition =
+                            providerKey
+                                            && providerCatalog != null
+                                            && !AiProvider.DEEPSEEK.equals(credential.provider())
+                                    ? providerCatalog.require(credential.provider())
+                                    : null;
+                    String effectiveBaseUrl =
+                            definition == null ? baseUrl : definition.baseUrl();
+                    String effectiveModel =
+                            definition == null ? model : definition.modelName();
+                    int effectiveMaxTokens =
+                            definition == null ? maxTokens : definition.streamingMaxTokens();
+                    String effectiveReasoningEffort =
+                            definition == null ? reasoningEffort : null;
                     ThrowUtils.throwIf(
-                            apiKey == null || apiKey.isBlank(),
-                            ErrorCode.OPERATION_ERROR,
-                            "请配置后端模型 API Key");
+                            effectiveKey == null || effectiveKey.isBlank(),
+                            providerKey
+                                    ? ErrorCode.AI_CREDENTIAL_REQUIRED
+                                    : ErrorCode.AI_CREDENTIAL_CONFIG_ERROR,
+                            providerKey ? "尚未配置模型 API Key" : "平台模型 API Key 未配置");
                     String system;
                     try (var input = new ClassPathResource(resource).getInputStream()) {
                         system = new String(input.readAllBytes(), StandardCharsets.UTF_8);
@@ -156,23 +245,24 @@ public class CancellableCodeStream {
                         return Flux.error(error);
                     }
                     Map<String, Object> body = new LinkedHashMap<>();
-                    body.put("model", model);
+                    body.put("model", effectiveModel);
                     body.put("stream", true);
-                    body.put("max_tokens", maxTokens);
+                    body.put("max_tokens", effectiveMaxTokens);
                     body.put(
                             "messages",
                             List.of(
                                     Map.of("role", "system", "content", system),
                                     Map.of("role", "user", "content", message)));
-                    if (reasoningEffort != null && !reasoningEffort.isBlank())
-                        body.put("reasoning_effort", reasoningEffort);
+                    if (effectiveReasoningEffort != null
+                            && !effectiveReasoningEffort.isBlank())
+                        body.put("reasoning_effort", effectiveReasoningEffort);
                     HttpRequest request =
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    baseUrl.replaceAll("/+$", "")
+                                                    effectiveBaseUrl.replaceAll("/+$", "")
                                                             + "/chat/completions"))
                                     .timeout(Duration.ofMinutes(5))
-                                    .header("Authorization", "Bearer " + apiKey)
+                                    .header("Authorization", "Bearer " + effectiveKey)
                                     .header("Content-Type", "application/json")
                                     .POST(
                                             HttpRequest.BodyPublishers.ofString(
@@ -190,7 +280,13 @@ public class CancellableCodeStream {
                                 future.whenComplete(
                                         (response, error) -> {
                                             if (error != null) {
-                                                if (!sink.isCancelled()) sink.error(error);
+                                                if (!sink.isCancelled())
+                                                    sink.error(
+                                                            providerKey
+                                                                    ? ModelErrorTranslator.translate(
+                                                                            error,
+                                                                            errorSource)
+                                                                    : error);
                                                 return;
                                             }
                                             input.set(response.body());
@@ -210,21 +306,9 @@ public class CancellableCodeStream {
                                                                                                 .UTF_8))) {
                                                                     if (response.statusCode()
                                                                             != 200) {
-                                                                        String reason =
-                                                                                response
-                                                                                                        .statusCode()
-                                                                                                == 401
-                                                                                        ? "模型服务认证失败，请检查后端"
-                                                                                              + " API Key"
-                                                                                        : "模型服务请求失败（HTTP"
-                                                                                              + " "
-                                                                                                + response
-                                                                                                        .statusCode()
-                                                                                                + "）";
-                                                                        throw new BusinessException(
-                                                                                ErrorCode
-                                                                                        .OPERATION_ERROR,
-                                                                                reason);
+                                                                        throw ModelErrorTranslator.forHttpStatus(
+                                                                                response.statusCode(),
+                                                                                errorSource);
                                                                     }
                                                                     boolean completed = false;
                                                                     StringBuilder event =
@@ -324,7 +408,12 @@ public class CancellableCodeStream {
                                                                     }
                                                                 } catch (Throwable failure) {
                                                                     if (!sink.isCancelled())
-                                                                        sink.error(failure);
+                                                                        sink.error(
+                                                                                providerKey
+                                                                                        ? ModelErrorTranslator.translate(
+                                                                                                failure,
+                                                                                                errorSource)
+                                                                                        : failure);
                                                                 } finally {
                                                                     close(input.get());
                                                                 }
@@ -335,6 +424,38 @@ public class CancellableCodeStream {
     }
 
     /** 建连超时通常是一次网络抖动；请求尚未发出，重试一次不会重复生成。 */
+    private void recordModelResult(
+            MonitorContext context,
+            Instant startedAt,
+            String modelName,
+            String status,
+            String errorMessage) {
+        if (context == null || aiModelMetricsCollector == null) return;
+        aiModelMetricsCollector.recordRequest(
+                context.getUserId(), context.getAppId(), modelName, status);
+        if ("error".equals(status)) {
+            aiModelMetricsCollector.recordError(
+                    context.getUserId(),
+                    context.getAppId(),
+                    modelName,
+                    errorMessage == null ? "unknown" : errorMessage);
+        }
+        aiModelMetricsCollector.recordResponseTime(
+                context.getUserId(),
+                context.getAppId(),
+                modelName,
+                Duration.between(startedAt, Instant.now()));
+    }
+
+    private String effectiveModel(AiCredential credential) {
+        if (credential != null
+                && providerCatalog != null
+                && !AiProvider.DEEPSEEK.equals(credential.provider())) {
+            return providerCatalog.modelName(credential.provider());
+        }
+        return model;
+    }
+
     private CompletableFuture<HttpResponse<InputStream>> sendWithConnectRetry(HttpRequest request) {
         return client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream())
                 .exceptionallyCompose(

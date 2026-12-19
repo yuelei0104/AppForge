@@ -17,11 +17,11 @@ export interface MenuItemConfig {
 export const menuItems: MenuItemConfig[] = [
   {
     key: '/',
-    label: '首页',
+    label: '创作',
   },
   {
     key: '/about',
-    label: '关于',
+    label: '指南',
   },
   {
     key: '/admin/appManage',
@@ -34,5 +34,9 @@ export const menuItems: MenuItemConfig[] = [
   {
     key: '/admin/userManage',
     label: '用户管理',
+  },
+  {
+    key: '/admin/aiSettings',
+    label: '模型设置',
   },
 ]

@@ -1,0 +1,24 @@
+
+> generated-vue-app@1.0.0 build
+> vite build
+
+vite v4.4.5 building for production...
+transforming...
+✓ 3 modules transformed.
+✓ built in 240ms
+[vite]: Rollup failed to resolve import "lodash/debounce" from "/project/src/main.js".
+This is most likely unintended because it can break your application at runtime.
+If you do want to externalize this module explicitly add it to
+`build.rollupOptions.external`
+error during build:
+Error: [vite]: Rollup failed to resolve import "lodash/debounce" from "/project/src/main.js".
+This is most likely unintended because it can break your application at runtime.
+If you do want to externalize this module explicitly add it to
+`build.rollupOptions.external`
+    at viteWarn (file:///node_modules/vite/dist/node/chunks/dep-46921e22.js:48069:27)
+    at onRollupWarning (file:///node_modules/vite/dist/node/chunks/dep-46921e22.js:48101:9)
+    at onwarn (file:///node_modules/vite/dist/node/chunks/dep-46921e22.js:47829:13)
+    at file:///node_modules/rollup/dist/es/shared/node-entry.js:24305:13
+    at Object.logger [as onLog] (file:///node_modules/rollup/dist/es/shared/node-entry.js:25979:9)
+    at ModuleLoader.handleInvalidResolvedId (file:///node_modules/rollup/dist/es/shared/node-entry.js:24891:26)
+    at file:///node_modules/rollup/dist/es/shared/node-entry.js:24851:26

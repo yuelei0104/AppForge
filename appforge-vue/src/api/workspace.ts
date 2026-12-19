@@ -8,7 +8,22 @@ import {
 // 与生成的 API 类型保持一致，集中保留工作区请求入口。
 export type AppInfo = API.AppVO
 export type AppFilters = API.AppQueryRequest
+export type GenerationErrorCategory = 'SOURCE' | 'DEPENDENCY' | 'MODEL' | 'ENVIRONMENT' | 'UNKNOWN'
+export interface GenerationFailureDetail {
+  taskId: string
+  category: GenerationErrorCategory
+  code: string
+  stage: string
+  message: string
+  file?: string | null
+  line?: number | null
+  column?: number | null
+  snippet?: string | null
+  retryable: boolean
+  suggestion?: string | null
+}
 export interface AppVersion {
+  versionId: string
   version: number
   kind: string
   sourceVersion?: number
@@ -46,12 +61,21 @@ export const listPublicApps = (body: AppFilters) =>
   request<Response<API.PageAppVO>>('/app/public/list/page/vo', { method: 'POST', data: body })
 export const listVersions = (appId: string) =>
   request<Response<AppVersion[]>>('/app/version/list', { params: { appId } })
-export const getVersionFiles = (appId: string, version: number) =>
-  request<Response<Record<string, string>>>('/app/version/files', { params: { appId, version } })
-export const rollbackVersion = (appId: string, version: number) =>
-  request<Response<number>>('/app/version/rollback', { method: 'POST', data: { appId, version } })
+export const getVersionFiles = (appId: string, version: number, versionId?: string) =>
+  request<Response<Record<string, string>>>('/app/version/files', {
+    params: { appId, version, versionId },
+  })
+export const rollbackVersion = (appId: string, version: number, versionId?: string) =>
+  request<Response<number>>('/app/version/rollback', {
+    method: 'POST',
+    data: { appId, version, versionId },
+  })
 export const stopGeneration = (appId: string) =>
   request<Response<boolean>>('/app/generation/stop', { method: 'POST', data: { appId } })
+export const getLatestGenerationError = (appId: string) =>
+  request<Response<GenerationFailureDetail | null>>('/app/generation-error/latest', {
+    params: { appId },
+  })
 export const undeployApp = (appId: string) =>
   request<Response<boolean>>('/app/undeploy', { method: 'POST', data: { appId } })
 export const applyFeatured = (appId: string) =>

@@ -13,7 +13,7 @@
 | 教程中的步骤 | 当前实现位置 | 行为 |
 | --- | --- | --- |
 | 工具流结束后执行构建 | `workspace/vue/VueProjectRunner.stream` | `concatWith` 等待 `VueProjectBuilder.build(task)` 完成；构建在 boundedElastic 执行，完成之前不结束生成流 |
-| 安装依赖、打包并收集 dist | `workspace/vue/VueProjectBuilder.build` | 在 Docker 中执行固定命令，校验并收集 `dist/` 产物 |
+| 使用固定构建镜像、打包并收集 dist | `workspace/vue/VueProjectBuilder.build` | 在断网 Docker 容器中执行固定 `npm run build`，校验并收集 `dist/` 产物 |
 | 保存可预览的成功版本 | `workspace/AppGenerationService.finish`、`AppWorkspaceService.complete` | 将源码与产物统一提交为成功版本，随后才能保存成功历史并发送 SSE done |
 | 点击部署 | `service/impl/AppServiceImpl.deployApp` → `AppWorkspaceService.deploy` | 校验并绑定当前成功版本，不重复构建，不移动或修改历史快照 |
 | 预览和部署页面访问 dist | `controller/StaticResourceController.file` | Vue 工程仅提供 `dist/` 下的构建产物；预览读取当前版本，部署读取已发布版本 |
@@ -38,9 +38,17 @@
 
 ## 构建边界
 
-`VueProjectBuilder` 需要后端运行环境具备 Docker CLI 和可用的 Docker daemon，默认镜像为 `node:20.19.0-bookworm-slim`，可通过 `appforge.vue-build.image` 配置。daemon 必须能够绑定后端临时目录；后端位于容器内时，挂载路径必须与 daemon 所见路径一致。
+`VueProjectBuilder` 需要后端运行环境具备 Docker CLI 和可用的 Docker daemon。平台使用预装 Vue 依赖的固定镜像 `appforge-vue-builder:20.19.0`，可通过 `appforge.vue-build.image` 或 `APPFORGE_VUE_BUILD_IMAGE` 配置。首次使用前在仓库根目录执行：
 
-固定流水线先在隔离容器安装依赖，再在断网容器构建。安装禁用依赖脚本，构建入口由平台固定。容器只绑定任务目录，限制内存、CPU、进程数与权限，根文件系统只读。Docker 不可用时失败，不回退到宿主机执行模型代码。安装和构建分别有 180 秒、90 秒期限，任务还有整体期限；构建输出仅接受受限的文本资源、最多 50 个文件和 3 MB。
+```powershell
+docker build -t appforge-vue-builder:20.19.0 docker/vue-builder
+```
+
+镜像定义在 `docker/vue-builder/`，其依赖必须与生成工程模板保持一致。daemon 必须能够绑定后端临时目录；后端位于容器内时，挂载路径必须与 daemon 所见路径一致。
+
+固定流水线只运行一个断网构建容器：依赖来自镜像，构建入口由平台固定为 `npm run build`，运行时不执行 `npm install`。容器使用 `--network none`，只绑定任务目录，限制内存、CPU、进程数与权限，根文件系统只读。Docker 或固定镜像不可用时失败，不回退到宿主机执行模型代码。构建单阶段 180 秒期限，任务还有整体期限；构建输出仅接受受限的文本资源、最多 50 个文件和 3 MB。
+
+构建输出重定向到任务目录的 `.build-build.log`；临时任务目录结束后清理，当前不提供独立的构建日志查看界面。
 
 停止会阻止后续文件操作、终止构建进程并请求移除任务容器，失败或停止均保留上一成功版本。模型包装器在收到官方带上下文的分片回调时，将 StreamingHandle 交给任务；停止后取消该传输句柄，晚到的句柄也会立即取消。在 SDK 尚未提供句柄之前不能保证即时中断已发出的请求，后续工具和版本写入仍被阻止。原有轻量生成的 HTTP 连接取消行为保持不变。工作区仍采用现有单后端任务认领与重启恢复机制。
 
@@ -74,10 +82,10 @@ SSE `progress` 事件只包含 `id`、`operation`、`path`、`state`、`message`
 
 ## 验证范围
 
-`VueProjectTest` 使用真实文件写入、LangChain4j 原生工具循环与确定性模型、H2 版本事务验证路径约束、文件预算、修改前读取、输出截断、停止、构建失败、回退、资源鉴权与源码下载。Docker 命令构造、拒绝宿主机回退和产物校验使用测试替身验证。
+`VueProjectTest` 使用真实文件写入、LangChain4j 原生工具循环与确定性模型、H2 版本事务验证路径约束、文件预算、修改前读取、输出截断、停止、构建失败、回退、资源鉴权与源码下载。Docker 命令构造、断网、固定镜像、拒绝宿主机回退和产物校验使用测试替身验证。
 
 最初用受信任的 11 文件阅读馆工程，在 Node 18.20.8 下实际完成依赖安装、开发服务器启动和生产构建；浏览器验证嵌套部署路径、hash 刷新、搜索、沙箱模块加载，以及平台文件进度、下载入口和移动布局。
 
 后续增加 `VueProjectRuntimeTest` 进行真实外部服务验证。真实 DeepSeek 模型已通过同一个 `VueProjectRunner` 和原生工具循环，逐个写入 12 个工程源码文件，并通过源码契约校验。审查后的完整输出保存在 `src/test/resources/vue-live-project.json`，没有模型凭证；Docker 测试读取的就是这份真实输出。
 
-当前交互环境没有 Docker daemon，实际容器验证由 [Vue runtime verification](https://github.com/yuelei0104/AppForge/actions/workflows/vue-runtime-verification.yml) 在 GitHub 执行，调用生产 `VueProjectBuilder`，保留构建后的 `dist` 和测试报告。流水线只启用 `APPFORGE_DOCKER_TEST`，不会调用付费模型。真实模型测试只有显式启用 `APPFORGE_LIVE_MODEL_TEST` 才运行，关闭请求与响应日志；可由 `APPFORGE_LIVE_MODEL_API_KEY`、`APPFORGE_LIVE_MODEL_BASE_URL`、`APPFORGE_LIVE_MODEL_NAME` 提供独立测试配置。模型阶段与容器阶段分别运行，不等于完整在线应用、MySQL 和 Redis 的部署联调。
+真实容器验证由 `VueProjectRuntimeTest` 调用生产 `VueProjectBuilder`，在 Docker daemon 可用时运行，也会由 [Vue runtime verification](https://github.com/yuelei0104/AppForge/actions/workflows/vue-runtime-verification.yml) 在 GitHub 执行，保留构建后的 `dist` 和测试报告。流水线先构建固定 `appforge-vue-builder` 镜像，只启用 `APPFORGE_DOCKER_TEST`，不会调用付费模型。真实模型测试只有显式启用 `APPFORGE_LIVE_MODEL_TEST` 才运行，关闭请求与响应日志；可由 `APPFORGE_LIVE_MODEL_API_KEY`、`APPFORGE_LIVE_MODEL_BASE_URL`、`APPFORGE_LIVE_MODEL_NAME` 提供独立测试配置。模型阶段与容器阶段分别运行，不等于完整在线应用、MySQL 和 Redis 的部署联调。

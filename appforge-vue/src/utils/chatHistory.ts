@@ -37,6 +37,7 @@ export function updateProgress(current: ToolProgress[], value: unknown): ToolPro
       'prepare',
       'build',
       'guardrail',
+      'credential',
     ].includes(operation)
   )
     return current

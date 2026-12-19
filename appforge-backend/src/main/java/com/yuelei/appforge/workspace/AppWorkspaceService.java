@@ -6,6 +6,7 @@ import cn.hutool.json.JSONUtil;
 import com.yuelei.appforge.exception.*;
 import com.yuelei.appforge.model.entity.*;
 import com.yuelei.appforge.workspace.vue.VueProjectFiles;
+import com.yuelei.appforge.workspace.vue.ProjectTask;
 
 import jakarta.annotation.Resource;
 
@@ -17,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
+import java.time.Duration;
+import java.nio.file.Path;
 import java.util.*;
 
 /** 单应用行锁串行化版本、发布、回退和删除；数据库版本为访问内容的权威来源。 */
@@ -55,6 +58,44 @@ public class AppWorkspaceService {
         return JSONUtil.toBean(rows.get(0), new TypeReference<Map<String, String>>() {}, false);
     }
 
+    private Map<String, Object> versionRow(long id, String versionId) {
+        ThrowUtils.throwIf(
+                versionId == null || versionId.isBlank(), ErrorCode.PARAMS_ERROR, "版本身份无效");
+        var rows =
+                jdbcTemplate.query(
+                        "SELECT versionNo,codeFiles FROM app_version WHERE appId=? AND versionId=?",
+                        (rs, n) -> {
+                            Map<String, Object> row = new LinkedHashMap<>();
+                            row.put("versionNo", rs.getInt(1));
+                            row.put("codeFiles", rs.getString(2));
+                            return row;
+                        },
+                        id,
+                        versionId);
+        ThrowUtils.throwIf(rows.isEmpty(), ErrorCode.NOT_FOUND_ERROR, "版本不存在");
+        return rows.get(0);
+    }
+
+    public int versionNoByVersionId(long id, String versionId) {
+        return (Integer) versionRow(id, versionId).get("versionNo");
+    }
+
+    public String versionId(long id, Integer version) {
+        if (version == null || version <= 0) return null;
+        var rows =
+                jdbcTemplate.queryForList(
+                        "SELECT versionId FROM app_version WHERE appId=? AND versionNo=?",
+                        String.class,
+                        id,
+                        version);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    public Map<String, String> filesByVersionId(long id, String versionId) {
+        String raw = (String) versionRow(id, versionId).get("codeFiles");
+        return JSONUtil.toBean(raw, new TypeReference<Map<String, String>>() {}, false);
+    }
+
     public int ensureBaseline(long id) {
         return Objects.requireNonNull(
                 transactionTemplate.execute(
@@ -74,21 +115,28 @@ public class AppWorkspaceService {
         AppPolicy.manage(requireApp(id), user);
         ensureBaseline(id);
         return jdbcTemplate.query(
-                "SELECT versionNo,kind,sourceVersion,summary,createTime FROM app_version WHERE"
+                "SELECT versionId,versionNo,kind,sourceVersion,summary,createTime FROM app_version WHERE"
                         + " appId=? ORDER BY versionNo DESC LIMIT 100",
                 (rs, n) ->
                         new AppVersionVO(
-                                rs.getInt(1),
-                                rs.getString(2),
-                                (Integer) rs.getObject(3),
-                                rs.getString(4),
-                                rs.getTimestamp(5).toLocalDateTime()),
+                                rs.getString(1),
+                                rs.getInt(2),
+                                rs.getString(3),
+                                (Integer) rs.getObject(4),
+                                rs.getString(5),
+                                rs.getTimestamp(6).toLocalDateTime()),
                 id);
     }
 
     public Map<String, String> versionFiles(long id, int version, User user) {
         AppPolicy.manage(requireApp(id), user);
         Map<String, String> files = files(id, version);
+        return VueProjectFiles.isProject(files) ? VueProjectFiles.sources(files) : files;
+    }
+
+    public Map<String, String> versionFiles(long id, String versionId, User user) {
+        AppPolicy.manage(requireApp(id), user);
+        Map<String, String> files = filesByVersionId(id, versionId);
         return VueProjectFiles.isProject(files) ? VueProjectFiles.sources(files) : files;
     }
 
@@ -105,16 +153,18 @@ public class AppWorkspaceService {
                         Integer.class,
                         app.getId());
         int next = (latest == null ? 0 : latest) + 1;
+        String versionId = UUID.randomUUID().toString();
         try {
             // 数据库没有 next 版本，磁盘同名目录只能是此前事务失败留下的未提交快照。
             fileStore.removeVersion(app.getId(), next);
             fileStore.writeVersion(app.getId(), next, files);
             jdbcTemplate.update(
                     "INSERT INTO"
-                        + " app_version(appId,versionNo,kind,sourceVersion,summary,codeFiles,createTime)"
-                        + " VALUES(?,?,?,?,?,?,?)",
+                        + " app_version(appId,versionNo,versionId,kind,sourceVersion,summary,codeFiles,createTime)"
+                        + " VALUES(?,?,?,?,?,?,?,?)",
                     app.getId(),
                     next,
+                    versionId,
                     kind,
                     source,
                     summary.substring(0, Math.min(summary.length(), 256)),
@@ -122,7 +172,8 @@ public class AppWorkspaceService {
                     LocalDateTime.now());
             jdbcTemplate.update(
                     "UPDATE app SET"
-                        + " currentVersion=?,generationStatus='SUCCEEDED',generationError='',generationToken='',updateTime=?"
+                        + " currentVersion=?,generationStatus='SUCCEEDED',generationError='',generationToken='',"
+                        + "generationOwner='',leaseUntil=NULL,cancelRequested=0,updateTime=?"
                         + " WHERE id=? AND isDelete=0",
                     next,
                     LocalDateTime.now(),
@@ -155,6 +206,39 @@ public class AppWorkspaceService {
                         }));
     }
 
+    public int complete(
+            long id,
+            String token,
+            long leaseGeneration,
+            int expectedBaseVersion,
+            Map<String, String> files,
+            String prompt) {
+        return Objects.requireNonNull(
+                transactionTemplate.execute(
+                        tx -> {
+                            App app = lock(id);
+                            LocalDateTime now = dbNow();
+                            ThrowUtils.throwIf(
+                                    !"GENERATING".equals(app.getGenerationStatus())
+                                            || !Objects.equals(token, app.getGenerationToken())
+                                            || !Objects.equals(
+                                                    leaseGeneration, app.getLeaseGeneration())
+                                            || app.getLeaseUntil() == null
+                                            || !app.getLeaseUntil().isAfter(now)
+                                            || Integer.valueOf(1)
+                                                    .equals(app.getCancelRequested())
+                                            || !Objects.equals(
+                                                    expectedBaseVersion, app.getCurrentVersion()),
+                                    ErrorCode.OPERATION_ERROR,
+                                    "生成任务已失效，未保存代码");
+                            return append(app, files, "GENERATE", null, prompt);
+                        }));
+    }
+
+    private LocalDateTime dbNow() {
+        return jdbcTemplate.queryForObject("SELECT NOW()", LocalDateTime.class);
+    }
+
     public int rollback(long id, int version, User user) {
         return Objects.requireNonNull(
                 transactionTemplate.execute(
@@ -171,7 +255,16 @@ public class AppWorkspaceService {
                         }));
     }
 
+    public int rollback(long id, String versionId, User user) {
+        AppPolicy.manage(requireApp(id), user);
+        return rollback(id, versionNoByVersionId(id, versionId), user);
+    }
+
     public String deploy(long id, User user) {
+        return deploy(id, null, user);
+    }
+
+    public String deploy(long id, String versionId, User user) {
         App app = requireApp(id);
         AppPolicy.owner(app, user);
         AppPolicy.idle(app);
@@ -182,7 +275,11 @@ public class AppWorkspaceService {
                     AppPolicy.owner(current, user);
                     AppPolicy.idle(current);
                     int version =
-                            current.getCurrentVersion() == null ? 0 : current.getCurrentVersion();
+                            versionId == null || versionId.isBlank()
+                                    ? (current.getCurrentVersion() == null
+                                            ? 0
+                                            : current.getCurrentVersion())
+                                    : versionNoByVersionId(id, versionId);
                     ThrowUtils.throwIf(version <= 0, ErrorCode.OPERATION_ERROR, "请先成功生成代码，再部署");
                     validateFiles(files(id, version));
                     String key = current.getDeployKey();
@@ -298,8 +395,9 @@ public class AppWorkspaceService {
                                     jdbcTemplate.update(
                                             "DELETE FROM chat_memory_summary WHERE appId=?", id);
                                     jdbcTemplate.update(
-                                            "UPDATE app SET"
-                                                + " isDelete=1,deploymentStatus='OFFLINE',generationToken='',updateTime=?"
+                                    "UPDATE app SET"
+                                                + " isDelete=1,deploymentStatus='OFFLINE',generationToken='',"
+                                                + "generationOwner='',leaseUntil=NULL,cancelRequested=0,updateTime=?"
                                                 + " WHERE id=?",
                                             LocalDateTime.now(),
                                             id);
@@ -325,7 +423,56 @@ public class AppWorkspaceService {
         }
     }
 
+    /** 只清理没有 DB 版本行的目录与已放弃的候选目录；历史版本不自动过期。 */
+    @Scheduled(fixedDelay = 300000, initialDelay = 300000)
+    public void cleanOrphanFiles() {
+        for (Long appId : fileStore.versionAppIds()) {
+            try {
+                transactionTemplate.executeWithoutResult(
+                        tx -> {
+                            var rows =
+                                    jdbcTemplate.query(
+                                            "SELECT * FROM app WHERE id=? AND isDelete=0 FOR UPDATE",
+                                            appMapper,
+                                            appId);
+                            if (rows.isEmpty()) return;
+                            Set<Integer> committed =
+                                    new HashSet<>(
+                                            jdbcTemplate.queryForList(
+                                                    "SELECT versionNo FROM app_version WHERE appId=?",
+                                                    Integer.class,
+                                                    appId));
+                            for (int version : fileStore.versionNumbers(appId)) {
+                                if (committed.contains(version)) continue;
+                                try {
+                                    fileStore.removeVersion(appId, version);
+                                } catch (RuntimeException error) {
+                                    log.warn(
+                                            "清理未提交版本目录失败 appId={} version={}",
+                                            appId,
+                                            version,
+                                            error);
+                                }
+                            }
+                            fileStore.clearCandidates(appId);
+                        });
+            } catch (RuntimeException error) {
+                log.warn("清理孤立工作目录失败，将稍后重试 appId={}", appId, error);
+            }
+        }
+        int tempRemoved =
+                ProjectTask.cleanupStaleWorkspaces(
+                        Path.of(System.getProperty("java.io.tmpdir")), Duration.ofMinutes(30));
+        if (tempRemoved > 0) log.info("清理孤立的工程临时工作区 {} 个", tempRemoved);
+    }
+
     public Map<String, String> previewFiles(App app) {
+        return previewFiles(app, null);
+    }
+
+    public Map<String, String> previewFiles(App app, String versionId) {
+        if (versionId != null && !versionId.isBlank())
+            return filesByVersionId(app.getId(), versionId);
         if (app.getCurrentVersion() != null && app.getCurrentVersion() > 0)
             return files(app.getId(), app.getCurrentVersion());
         return fileStore.legacyFiles(app.getId(), app.getCodeGenType(), null);

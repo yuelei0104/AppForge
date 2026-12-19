@@ -2,6 +2,7 @@ package com.yuelei.appforge.core;
 
 import com.yuelei.appforge.ai.AiCodeGeneratorService;
 import com.yuelei.appforge.ai.AiCodeGeneratorServiceFactory;
+import com.yuelei.appforge.ai.credential.AiCredential;
 import com.yuelei.appforge.core.parser.CodeParserExecutor;
 import com.yuelei.appforge.core.saver.CodeFileSaverExecutor;
 import com.yuelei.appforge.exception.*;
@@ -53,7 +54,7 @@ public class AiCodeGeneratorFacade {
      */
     public Flux<String> generateCodeStream(
             String request, String memoryMessage, CodeGenTypeEnum type, Long appId) {
-        return createStream(request, memoryMessage, type, appId, 0L, true);
+        return createStream(request, memoryMessage, type, appId, 0L, true, null);
     }
 
     /** 工作台以当前用户消息 ID 限定历史，持久化成功后才更新工作记忆。 */
@@ -63,7 +64,19 @@ public class AiCodeGeneratorFacade {
             CodeGenTypeEnum type,
             Long appId,
             long currentUserMessageId) {
-        return createStream(request, memoryMessage, type, appId, currentUserMessageId, false);
+        return createStream(request, memoryMessage, type, appId, currentUserMessageId, false, null);
+    }
+
+    /** 工作台任务显式携带凭据快照，异步模型调用不再重新读取当前用户 Key。 */
+    public Flux<String> generateCodeStream(
+            String request,
+            String memoryMessage,
+            CodeGenTypeEnum type,
+            Long appId,
+            long currentUserMessageId,
+            AiCredential credential) {
+        return createStream(
+                request, memoryMessage, type, appId, currentUserMessageId, false, credential);
     }
 
     private Flux<String> createStream(
@@ -72,7 +85,8 @@ public class AiCodeGeneratorFacade {
             CodeGenTypeEnum type,
             Long appId,
             long currentUserMessageId,
-            boolean rememberOnComplete) {
+            boolean rememberOnComplete,
+            AiCredential credential) {
         if (type == CodeGenTypeEnum.VUE_PROJECT)
             return Flux.error(new BusinessException(ErrorCode.PARAMS_ERROR, "工程模式请通过应用工作台生成"));
         if (type == null)
@@ -99,7 +113,11 @@ public class AiCodeGeneratorFacade {
 
         final MessageWindowChatMemory memoryRef = memory;
         final StringBuilder output = new StringBuilder();
-        return cancellableCodeStream.stream(prompt, type)
+        Flux<String> stream =
+                credential != null && credential.usesProviderModel()
+                        ? cancellableCodeStream.stream(prompt, type, credential)
+                        : cancellableCodeStream.stream(prompt, type);
+        return stream
                 .doOnNext(output::append)
                 .doOnComplete(
                         () -> {
@@ -124,12 +142,21 @@ public class AiCodeGeneratorFacade {
     }
 
     public void rememberSuccessfulConversation(long appId, String userMessage, String aiResponse) {
+        rememberSuccessfulConversation(appId, userMessage, aiResponse, null);
+    }
+
+    public void rememberSuccessfulConversation(
+            long appId, String userMessage, String aiResponse, AiCredential credential) {
         try {
             aiCodeGeneratorServiceFactory.refreshChatMemory(appId);
         } catch (RuntimeException error) {
             log.warn("本轮已保存，Redis 记忆暂不可用 appId={}", appId);
         }
-        chatMemoryService.afterConversationSaved(appId);
+        if (credential != null && credential.usesProviderModel()) {
+            chatMemoryService.afterConversationSaved(appId, credential);
+        } else {
+            chatMemoryService.afterConversationSaved(appId);
+        }
     }
 
     public File generateAndSaveCode(String message, CodeGenTypeEnum type, Long appId) {
@@ -195,5 +222,3 @@ public class AiCodeGeneratorFacade {
 
 
 }
-
-

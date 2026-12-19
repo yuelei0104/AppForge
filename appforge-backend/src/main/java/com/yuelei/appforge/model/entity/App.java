@@ -45,6 +45,18 @@ public class App implements Serializable {
     @Column("generationToken")
     private String generationToken;
 
+    @Column("generationOwner")
+    private String generationOwner;
+
+    @Column("leaseGeneration")
+    private Long leaseGeneration;
+
+    @Column("leaseUntil")
+    private LocalDateTime leaseUntil;
+
+    @Column("cancelRequested")
+    private Integer cancelRequested;
+
     @Column("currentVersion")
     private Integer currentVersion;
 

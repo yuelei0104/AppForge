@@ -56,18 +56,38 @@ class AppWorkspaceTest {
                     + " int default 0,description varchar(1000) default '',tags varchar(256)"
                     + " default '',visibility varchar(16) default 'PRIVATE',generationStatus"
                     + " varchar(16) default 'IDLE',generationError varchar(512) default"
-                    + " '',generationToken varchar(36) default '',currentVersion int default"
+                    + " '',generationToken varchar(36) default '',generationOwner varchar(128)"
+                    + " default '',leaseGeneration bigint default 0,leaseUntil timestamp,"
+                    + "cancelRequested int default 0,currentVersion int default"
                     + " 0,deployedVersion int default 0,deploymentStatus varchar(16) default"
                     + " 'OFFLINE',featureStatus varchar(16) default 'NONE',featureReason"
                     + " varchar(256) default '')");
         jdbc.execute(
                 "CREATE TABLE app_version(id bigint auto_increment primary key,appId"
-                    + " bigint,versionNo int,kind varchar(16),sourceVersion int,summary"
-                    + " varchar(256),codeFiles text,createTime timestamp,unique(appId,versionNo))");
+                    + " bigint,versionNo int,versionId varchar(36),kind varchar(16),"
+                    + "sourceVersion int,summary varchar(256),codeFiles text,"
+                    + "createTime timestamp,unique(appId,versionNo),unique(versionId))");
         jdbc.execute(
                 "CREATE TABLE app_file_cleanup(appId bigint primary key,codeGenType"
                         + " varchar(64),deployKey varchar(64),createTime timestamp default"
                         + " current_timestamp)");
+        jdbc.execute(
+                "CREATE TABLE app_generation_error(id bigint auto_increment primary key,"
+                        + "taskId varchar(64),appId bigint,userId bigint,category varchar(32),"
+                        + "code varchar(64),stage varchar(32),message varchar(1024),"
+                        + "file varchar(512),lineNumber int,columnNumber int,snippet text,"
+                        + "retryable tinyint,suggestion varchar(1024),logExcerpt text,"
+                        + "createTime timestamp)");
+        jdbc.execute(
+                "CREATE TABLE app_generation_error_log(taskId varchar(64) primary key,"
+                        + "appId bigint,log text,createTime timestamp,expiresAt timestamp)");
+        jdbc.execute(
+                "CREATE TABLE app_self_heal_attempt(attemptId varchar(36) primary key,"
+                        + "taskId varchar(64),appId bigint,roundNo int,fingerprint varchar(512),"
+                        + "outcome varchar(32),failureCode varchar(64),failureMessage varchar(1024),"
+                        + "changedFiles varchar(1024),changedChars int,durationMs bigint,"
+                        + "outputTokens int,inputSnapshot text,"
+                        + "resultSnapshot text,createTime timestamp)");
         jdbc.update(
                 "INSERT INTO app(id,appName,userId,codeGenType) VALUES(?,?,?,?)",
                 id,
@@ -410,6 +430,9 @@ class AppWorkspaceTest {
         ReflectionTestUtils.setField(gen, "workspace", workspace);
         ReflectionTestUtils.setField(gen, "jdbcTemplate", jdbc);
         ReflectionTestUtils.setField(gen, "generator", facade);
+        var errors = new com.yuelei.appforge.workspace.error.GenerationErrorService();
+        ReflectionTestUtils.setField(errors, "jdbcTemplate", jdbc);
+        ReflectionTestUtils.setField(gen, "generationErrors", errors);
         return gen;
     }
 
@@ -437,6 +460,12 @@ class AppWorkspaceTest {
         assertEquals("FAILED", workspace.requireApp(id).getGenerationStatus());
         assertEquals(1, workspace.requireApp(id).getCurrentVersion());
         assertTrue(workspace.requireApp(id).getGenerationError().contains("超时"));
+        assertEquals(
+                "MODEL_TIMEOUT",
+                jdbc.queryForObject(
+                        "SELECT code FROM app_generation_error WHERE appId=? ORDER BY id DESC LIMIT 1",
+                        String.class,
+                        id));
     }
 
     @Test
@@ -495,6 +524,9 @@ class AppWorkspaceTest {
         assertTrue(cancelled.get());
         assertEquals(0, workspace.requireApp(id).getCurrentVersion());
         assertEquals("STOPPED", workspace.requireApp(id).getGenerationStatus());
+        assertEquals(
+                0,
+                jdbc.queryForObject("SELECT COUNT(*) FROM app_generation_error", Integer.class));
         subscription.dispose();
     }
 
@@ -721,5 +753,122 @@ class AppWorkspaceTest {
         assertTrue(text.contains("event:generation-error"), text);
         assertFalse(text.contains("event:done"));
         assertTrue(text.contains("超时"), text);
+    }
+
+    @Test
+    void sseGenerationErrorCarriesStructuredCodeTaskIdAndLocation() throws Exception {
+        var failure =
+                new com.yuelei.appforge.workspace.error.GenerationFailure(
+                        "task-structured-sse",
+                        "SOURCE",
+                        "SOURCE_SYNTAX_ERROR",
+                        "BUILD",
+                        "Vue 源码存在语法错误",
+                        "src/App.vue",
+                        12,
+                        3,
+                        "const broken = ;",
+                        false,
+                        "请检查语法后重试");
+        var structured =
+                new com.yuelei.appforge.workspace.error.GenerationFailureException(
+                        new BusinessException(ErrorCode.OPERATION_ERROR, failure.message()), failure);
+        AppController controller = new AppController();
+        AppService apps =
+                (AppService)
+                        Proxy.newProxyInstance(
+                                AppService.class.getClassLoader(),
+                                new Class[] {AppService.class},
+                                (p, m, a) -> Flux.error(structured));
+        UserService users =
+                (UserService)
+                        Proxy.newProxyInstance(
+                                UserService.class.getClassLoader(),
+                                new Class[] {UserService.class},
+                                (p, m, a) -> owner);
+        ReflectionTestUtils.setField(controller, "appService", apps);
+        ReflectionTestUtils.setField(controller, "userService", users);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        MvcResult pending =
+                mvc.perform(
+                                get("/app/chat/gen/code")
+                                        .param("appId", String.valueOf(id))
+                                        .param("message", "生成"))
+                        .andExpect(request().asyncStarted())
+                        .andReturn();
+        String text =
+                mvc.perform(asyncDispatch(pending))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(text.contains("event:generation-error"), text);
+        assertTrue(text.contains("\"taskId\":\"task-structured-sse\""), text);
+        assertTrue(text.contains("\"code\":\"SOURCE_SYNTAX_ERROR\""), text);
+        assertTrue(text.contains("\"file\":\"src/App.vue\""), text);
+        assertTrue(text.contains("\"line\":12"), text);
+    }
+
+    @Test
+    void generationErrorDetailAndFullLogAreOwnerOrAdminOnlyAndLogExpires() throws Exception {
+        var errors = new com.yuelei.appforge.workspace.error.GenerationErrorService();
+        ReflectionTestUtils.setField(errors, "jdbcTemplate", jdbc);
+        var failure =
+                new com.yuelei.appforge.workspace.error.GenerationFailure(
+                        null,
+                        "SOURCE",
+                        "SOURCE_SYNTAX_ERROR",
+                        "BUILD",
+                        "Vue 源码存在语法错误",
+                        "src/App.vue",
+                        4,
+                        2,
+                        "const broken = ;",
+                        false,
+                        "请检查语法后重试");
+        errors.persist("task-log-1", id, owner.getId(), failure, "secret sk-1234567890abcdef");
+
+        AppController controller = new AppController();
+        ReflectionTestUtils.setField(controller, "workspace", workspace);
+        ReflectionTestUtils.setField(controller, "generationErrors", errors);
+        var current = new AtomicReference<>(owner);
+        var users =
+                (UserService)
+                        Proxy.newProxyInstance(
+                                UserService.class.getClassLoader(),
+                                new Class[] {UserService.class},
+                                (p, m, a) -> current.get());
+        ReflectionTestUtils.setField(controller, "userService", users);
+        var request = new MockHttpServletRequest();
+
+        var detail = controller.latestGenerationError(id, request);
+        assertEquals("SOURCE_SYNTAX_ERROR", detail.getData().code());
+        assertEquals("task-log-1", detail.getData().taskId());
+        var log = controller.generationErrorLog(id, "task-log-1", request);
+        assertTrue(log.getBody().contains("[REDACTED]"));
+        assertFalse(log.getBody().contains("sk-1234567890abcdef"));
+
+        current.set(other);
+        assertThrows(
+                BusinessException.class, () -> controller.latestGenerationError(id, request));
+        assertThrows(
+                BusinessException.class,
+                () -> controller.generationErrorLog(id, "task-log-1", request));
+
+        current.set(admin);
+        assertEquals("SOURCE_SYNTAX_ERROR", controller.latestGenerationError(id, request).getData().code());
+        current.set(owner);
+        jdbc.update(
+                "UPDATE app_generation_error_log SET expiresAt=? WHERE taskId='task-log-1'",
+                java.time.LocalDateTime.now().minusDays(1));
+        assertThrows(
+                BusinessException.class,
+                () -> controller.generationErrorLog(id, "task-log-1", request));
+        errors.cleanupExpiredLogs();
+        assertEquals(
+                0,
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM app_generation_error_log", Integer.class));
+        assertEquals("SOURCE_SYNTAX_ERROR", controller.latestGenerationError(id, request).getData().code());
     }
 }

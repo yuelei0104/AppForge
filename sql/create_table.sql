@@ -54,6 +54,10 @@ create table if not exists app
   generationStatus varchar(16) NOT NULL DEFAULT 'IDLE',
   generationError varchar(512) NOT NULL DEFAULT '',
   generationToken varchar(36) NOT NULL DEFAULT '',
+  generationOwner varchar(128) NOT NULL DEFAULT '',
+  leaseGeneration bigint NOT NULL DEFAULT 0,
+  leaseUntil datetime(3) NULL,
+  cancelRequested tinyint NOT NULL DEFAULT 0,
   currentVersion int NOT NULL DEFAULT 0,
   deployedVersion int NOT NULL DEFAULT 0,
   deploymentStatus varchar(16) NOT NULL DEFAULT 'OFFLINE',
@@ -77,12 +81,14 @@ CREATE TABLE app_version (
   id bigint AUTO_INCREMENT PRIMARY KEY,
   appId bigint NOT NULL,
   versionNo int NOT NULL,
+  versionId varchar(36) NOT NULL,
   kind varchar(16) NOT NULL,
   sourceVersion int NULL,
   summary varchar(256) NOT NULL DEFAULT '',
   codeFiles longtext NOT NULL,
   createTime datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_app_version(appId,versionNo)
+  UNIQUE KEY uk_app_version(appId,versionNo),
+  UNIQUE KEY uk_app_version_id(versionId)
 ) COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE app_file_cleanup (
   appId bigint PRIMARY KEY,
@@ -101,6 +107,38 @@ CREATE TABLE IF NOT EXISTS chat_history (
   updateTime datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   isDelete tinyint NOT NULL DEFAULT 0,
   KEY idx_chat_history_cursor (appId, isDelete, createTime, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_ai_credential (
+  id bigint NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  userId bigint NOT NULL,
+  provider varchar(32) NOT NULL,
+  apiKeyCiphertext text NOT NULL,
+  apiKeyNonce varchar(64) NOT NULL,
+  cipherVersion varchar(16) NOT NULL DEFAULT 'v1',
+  keyHint varchar(32) NOT NULL DEFAULT '',
+  enabled tinyint NOT NULL DEFAULT 1,
+  version bigint NOT NULL DEFAULT 1,
+  lastVerifiedTime datetime NULL,
+  createTime datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updateTime datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_user_provider (userId, provider)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS system_setting (
+  settingKey varchar(128) NOT NULL PRIMARY KEY,
+  settingValue varchar(512) NOT NULL,
+  updateTime datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO system_setting(settingKey,settingValue,updateTime)
+VALUES ('byok.platformFallbackEnabled','true',NOW())
+ON DUPLICATE KEY UPDATE settingKey=settingKey;
+
+CREATE TABLE IF NOT EXISTS user_ai_preference (
+  userId bigint NOT NULL PRIMARY KEY,
+  provider varchar(32) NOT NULL,
+  updateTime datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
@@ -153,4 +191,53 @@ CREATE TABLE IF NOT EXISTS app_attachment (
   KEY idx_attachment_user (userId, isDelete, createTime),
   KEY idx_attachment_app (appId, isDelete, createTime),
   KEY idx_attachment_message (chatHistoryId, isDelete)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS app_generation_error (
+  id bigint NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  taskId varchar(64) NOT NULL,
+  appId bigint NOT NULL,
+  userId bigint NOT NULL,
+  category varchar(32) NOT NULL,
+  code varchar(64) NOT NULL,
+  stage varchar(32) NOT NULL,
+  message varchar(1024) NOT NULL,
+  file varchar(512) NULL,
+  lineNumber int NULL,
+  columnNumber int NULL,
+  snippet text NULL,
+  retryable tinyint(1) NOT NULL DEFAULT 0,
+  suggestion varchar(1024) NULL,
+  logExcerpt mediumtext NULL,
+  createTime datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_generation_error_task (taskId),
+  KEY idx_generation_error_app (appId, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS app_generation_error_log (
+  taskId varchar(64) NOT NULL PRIMARY KEY,
+  appId bigint NOT NULL,
+  log longtext NOT NULL,
+  createTime datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expiresAt datetime NOT NULL,
+  KEY idx_generation_error_log_expiry (expiresAt)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS app_self_heal_attempt (
+  attemptId varchar(36) NOT NULL PRIMARY KEY,
+  taskId varchar(64) NOT NULL,
+  appId bigint NOT NULL,
+  roundNo int NOT NULL,
+  fingerprint varchar(512) NOT NULL,
+  outcome varchar(32) NOT NULL,
+  failureCode varchar(64) NULL,
+  failureMessage varchar(1024) NULL,
+  changedFiles varchar(1024) NULL,
+  changedChars int NULL,
+  durationMs bigint NULL,
+  outputTokens int NULL,
+  inputSnapshot longtext NOT NULL,
+  resultSnapshot longtext NULL,
+  createTime datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_self_heal_task (taskId, roundNo)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
