@@ -39,7 +39,7 @@ public class GenerationErrorService {
             GenerationFailure input,
             String rawLog) {
         if (taskId == null || taskId.isBlank() || input == null) return input;
-        String safeMessage = limit(input.message(), 1024);
+        String safeMessage = limit(GenerationLogSanitizer.escapeForLog(input.message()), 1024);
         if (safeMessage.isBlank()) safeMessage = "暂未识别的构建错误";
         String safeCategory =
                 input.category() == null || input.category().isBlank()

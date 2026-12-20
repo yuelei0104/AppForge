@@ -21,8 +21,12 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -36,6 +40,12 @@ import java.util.regex.Pattern;
  */
 @Component
 public class VuePageChecker {
+    private static final String PAGE_CSP =
+            "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline';"
+                    + " style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;"
+                    + " font-src 'self' data:; connect-src 'self'; media-src 'self' data: blob:;"
+                    + " frame-src 'self'; worker-src 'self'; object-src 'none';"
+                    + " base-uri 'none'; form-action 'none';";
     private static final Pattern ROUTE = Pattern.compile("path\\s*:\\s*['\"]([^'\"]+)['\"]");
     private static final Pattern ASSET =
             Pattern.compile("(?:src|href)\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
@@ -95,13 +105,15 @@ public class VuePageChecker {
         Map<String, String> served = new HashMap<>(runtime);
         served.put("dist/index.html", injectProbe(index));
         RuntimeServer server = null;
+        NetworkGuard guard = null;
         try {
             server = new RuntimeServer(served);
+            guard = new NetworkGuard(server.port);
             for (String candidate : routes(sources)) {
                 parent.check();
                 route = candidate;
                 String url = server.baseUrl() + "#" + candidate;
-                String dom = runChrome(parent, chrome, url, candidate);
+                String dom = runChrome(parent, chrome, url, candidate, guard.port);
                 checkState(dom, candidate);
             }
         } catch (BuildFailureException failure) {
@@ -117,12 +129,13 @@ public class VuePageChecker {
             failure.initCause(error);
             throw failure;
         } finally {
+            if (guard != null) guard.close();
             if (server != null) server.close();
         }
     }
 
     private String runChrome(
-            ProjectTask parent, String chrome, String url, String route) {
+            ProjectTask parent, String chrome, String url, String route, int proxyPort) {
         Path profile = null;
         Path output = null;
         Process process = null;
@@ -140,9 +153,12 @@ public class VuePageChecker {
                                     "--disable-extensions",
                                     "--no-first-run",
                                     "--no-default-browser-check",
-                                    "--no-proxy-server",
+                                    "--proxy-server=http://127.0.0.1:" + proxyPort,
+                                    "--proxy-bypass-list=<-loopback>",
                                     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
                                     "--disable-background-networking",
+                                    "--js-flags=--max-old-space-size=256",
+                                    "--renderer-process-limit=2",
                                     "--hide-scrollbars",
                                     "--window-size=1280,900",
                                     "--user-data-dir=" + profile,
@@ -393,6 +409,7 @@ public class VuePageChecker {
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", contentType(path));
             exchange.getResponseHeaders().set("Cache-Control", "no-store");
+            exchange.getResponseHeaders().set("Content-Security-Policy", PAGE_CSP);
             exchange.sendResponseHeaders(200, bytes.length);
             exchange.getResponseBody().write(bytes);
         }
@@ -411,6 +428,80 @@ public class VuePageChecker {
 
         private String baseUrl() {
             return "http://127.0.0.1:" + port + "/index.html";
+        }
+
+        @Override
+        public void close() {
+            server.stop(0);
+        }
+    }
+
+    /**
+     * 页面脚本只能经代理访问本次检查的临时服务。代理拒绝其他 loopback 端口、
+     * 外部地址、CONNECT 和跳转目标；CSP 是第二层浏览器侧限制。
+     */
+    private static final class NetworkGuard implements AutoCloseable {
+        private final HttpServer server;
+        private final int port;
+        private final int allowedPort;
+        private final HttpClient client =
+                HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(2))
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build();
+
+        private NetworkGuard(int allowedPort) {
+            this.allowedPort = allowedPort;
+            try {
+                server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+                server.createContext("/", this::handle);
+                server.start();
+                port = server.getAddress().getPort();
+            } catch (IOException error) {
+                throw new IllegalStateException("无法启动页面检查网络隔离代理", error);
+            }
+        }
+
+        private void handle(HttpExchange exchange) throws IOException {
+            try {
+                URI target = exchange.getRequestURI();
+                int targetPort = target.getPort() == -1 ? 80 : target.getPort();
+                boolean allowed =
+                        "http".equalsIgnoreCase(target.getScheme())
+                                && "127.0.0.1".equals(target.getHost())
+                                && targetPort == allowedPort
+                                && "GET".equals(exchange.getRequestMethod());
+                if (!allowed) {
+                    exchange.sendResponseHeaders(403, -1);
+                    return;
+                }
+                HttpRequest request =
+                        HttpRequest.newBuilder(target)
+                                .timeout(Duration.ofSeconds(10))
+                                .GET()
+                                .build();
+                HttpResponse<byte[]> response =
+                        client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                String contentType =
+                        response.headers().firstValue("content-type").orElse("application/octet-stream");
+                String csp = response.headers().firstValue("content-security-policy").orElse(PAGE_CSP);
+                exchange.getResponseHeaders().set("Content-Type", contentType);
+                exchange.getResponseHeaders().set("Content-Security-Policy", csp);
+                exchange.getResponseHeaders().set("Cache-Control", "no-store");
+                byte[] body = response.body();
+                exchange.sendResponseHeaders(response.statusCode(), body.length == 0 ? -1 : body.length);
+                if (body.length > 0) exchange.getResponseBody().write(body);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                exchange.sendResponseHeaders(503, -1);
+            } catch (IOException | RuntimeException error) {
+                try {
+                    exchange.sendResponseHeaders(403, -1);
+                } catch (IOException ignored) {
+                }
+            } finally {
+                exchange.close();
+            }
         }
 
         @Override
