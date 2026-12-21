@@ -253,27 +253,29 @@ h1 {
 .settings-layout {
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
+  align-items: stretch;
+  overflow: hidden;
+  background: #fffdf9;
+  border: 1px solid #e8dfd1;
+  border-radius: 22px;
+  box-shadow: 0 12px 36px #4a35200b;
 }
 .settings-side {
-  position: sticky;
-  top: 100px;
   display: flex;
   min-width: 0;
+  min-height: 620px;
   flex-direction: column;
-  gap: 14px;
+  padding: 22px 14px 20px;
+  background: #f8f1e8;
+  border-right: 1px solid #e8dfd1;
 }
 .account-side-card {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: 11px;
-  padding: 16px;
-  background: linear-gradient(145deg, #fffdf9, #f8f1e7);
-  border: 1px solid #e8dfd1;
-  border-radius: 18px;
-  box-shadow: 0 8px 24px #4a35200a;
+  padding: 0 4px 17px;
+  border-bottom: 1px solid #e8dfd1;
 }
 .account-avatar {
   display: inline-grid;
@@ -311,11 +313,7 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 6px;
-  background: #fffdf9;
-  border: 1px solid #e8dfd1;
-  border-radius: 16px;
-  box-shadow: 0 8px 24px #4a352007;
+  margin-top: 16px;
 }
 .settings-nav button {
   display: flex;
@@ -344,8 +342,10 @@ h1 {
 }
 .settings-nav button.is-active {
   color: #241f29;
-  background: #f4ede2;
-  box-shadow: inset 3px 0 0 #d5522e;
+  background: #fffdf9;
+  box-shadow:
+    inset 3px 0 0 #d5522e,
+    0 4px 12px #4a35200a;
 }
 .settings-nav button > :deep(.anticon) {
   flex: 0 0 auto;
@@ -366,13 +366,24 @@ h1 {
   font-size: 10px;
 }
 .settings-side-note {
-  margin: 2px 7px 0;
+  margin: auto 7px 0;
+  padding-top: 20px;
   color: #9b9284;
   font-size: 11px;
   line-height: 1.6;
 }
 .settings-main {
   min-width: 0;
+  min-height: 620px;
+  background: #fffdf9;
+}
+.settings-main > .settings-card {
+  min-height: 620px;
+  padding: 24px 30px 30px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 .settings-card {
   min-width: 0;
@@ -428,11 +439,13 @@ h2 {
   }
   .settings-layout {
     grid-template-columns: 1fr;
-    gap: 16px;
+    overflow: visible;
   }
   .settings-side {
-    position: static;
-    gap: 0;
+    min-height: 0;
+    padding: 12px;
+    border-right: 0;
+    border-bottom: 1px solid #e8dfd1;
   }
   .account-side-card,
   .settings-side-note {
@@ -440,7 +453,7 @@ h2 {
   }
   .settings-nav {
     flex-direction: row;
-    padding: 5px;
+    margin-top: 0;
     overflow-x: auto;
   }
   .settings-nav button {
@@ -456,6 +469,13 @@ h2 {
   }
   .settings-card {
     padding: 22px;
+  }
+  .settings-main {
+    min-height: 0;
+  }
+  .settings-main > .settings-card {
+    min-height: 0;
+    padding: 20px 18px 24px;
   }
   h1 {
     font-size: 28px;
