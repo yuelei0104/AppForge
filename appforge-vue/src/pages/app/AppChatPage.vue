@@ -29,6 +29,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
   ArrowLeftOutlined,
+  ArrowUpOutlined,
   DesktopOutlined,
   MobileOutlined,
   ReloadOutlined,
@@ -52,7 +53,6 @@ import {
   StopOutlined,
   InfoCircleOutlined,
   LinkOutlined,
-  SendOutlined,
   UserOutlined,
 } from '@ant-design/icons-vue'
 import aiAvatarUrl from '@/assets/aiAvatar.svg'
@@ -1174,7 +1174,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app-chat-page">
-    <div class="app-chat-page__topbar">
+    <header class="app-chat-page__topbar">
       <div class="app-chat-page__topbar-left">
         <a-button
           type="text"
@@ -1182,20 +1182,22 @@ onBeforeUnmount(() => {
           aria-label="返回创作首页"
           @click="router.push('/')"
         >
-          <template #icon>
-            <ArrowLeftOutlined />
-          </template>
+          <template #icon><ArrowLeftOutlined /></template>
+          <span class="topbar-back-text">返回</span>
         </a-button>
 
-        <a-tooltip :title="chatCollapsed ? '展开对话' : '收起对话'"
-          ><a-button
+        <a-tooltip :title="chatCollapsed ? '展开对话' : '收起对话'">
+          <a-button
             class="workspace-collapse"
             type="text"
             :aria-label="chatCollapsed ? '展开对话' : '收起对话'"
             :aria-expanded="!chatCollapsed"
             @click="chatCollapsed = !chatCollapsed"
-            ><MenuUnfoldOutlined v-if="chatCollapsed" /><MenuFoldOutlined v-else /></a-button
-        ></a-tooltip>
+          >
+            <MenuUnfoldOutlined v-if="chatCollapsed" /><MenuFoldOutlined v-else />
+          </a-button>
+        </a-tooltip>
+
         <a-dropdown :trigger="['click']">
           <button type="button" class="app-chat-page__app-name">
             <span>{{ appName }}</span>
@@ -1219,83 +1221,83 @@ onBeforeUnmount(() => {
           </template>
         </a-dropdown>
 
-        <a-tag
-          v-if="app?.codeGenType"
-          aria-label="当前生成类型"
-          class="code-gen-type-tag"
-          :title="
-            app.codeGenType === 'vue_project'
-              ? '构建成功后可下载完整工程'
-              : '此模式可下载原生网页源码；完整网站工程包含独立工程配置'
-          "
-          >{{ codeGenTypeLabel(app.codeGenType) }}</a-tag
+        <button
+          v-if="canManage && app?.currentVersion"
+          type="button"
+          class="workspace-version"
+          title="查看版本历史"
+          @click="historyOpen = true"
         >
-
-        <a-tooltip
-          v-if="canManage"
-          :title="
-            statistics
-              ? `共 ${statistics.messageCount} 条消息，按用户发起请求计轮数，含失败或停止的请求`
-              : '统计暂不可用，点击重试'
-          "
-        >
-          <a-tag
-            class="chat-rounds"
-            role="button"
-            tabindex="0"
-            aria-label="刷新对话轮数"
-            @click="loadStatistics"
-            @keydown.enter="loadStatistics"
-            @keydown.space.prevent="loadStatistics"
-            >{{ statistics ? `对话 ${statistics.roundCount} 轮` : '轮数待加载' }}</a-tag
-          >
-        </a-tooltip>
-        <a-tag :color="isGenerating ? 'processing' : 'default'"
-          >{{ generationLabel(app?.generationStatus)
-          }}<template v-if="app?.currentVersion"> · v{{ app.currentVersion }}</template></a-tag
-        >
+          v{{ app.currentVersion }}
+        </button>
       </div>
 
+      <nav class="workspace-segmented" aria-label="工作区视图">
+        <button
+          type="button"
+          :class="{ 'is-active': activePanel === 'preview' }"
+          :aria-pressed="activePanel === 'preview'"
+          @click="activePanel = 'preview'"
+        >
+          <EyeOutlined /><span>预览</span>
+        </button>
+        <button
+          type="button"
+          :class="{ 'is-active': activePanel === 'code' }"
+          :aria-pressed="activePanel === 'code'"
+          @click="activePanel = 'code'"
+        >
+          <CodeOutlined /><span>代码</span>
+        </button>
+      </nav>
+
       <div class="app-chat-page__topbar-actions">
-        <a-dropdown :trigger="['click']" placement="bottomRight">
-          <a-button aria-label="更多应用操作"><MoreOutlined />更多</a-button>
-          <template #overlay>
-            <a-menu>
-              <a-menu-item key="detail" :disabled="!app || appLoading" @click="detailsOpen = true"
-                ><InfoCircleOutlined /> 应用详情</a-menu-item
-              >
-              <a-menu-item key="share" :disabled="!shareUrl" @click="copyShareLink"
-                ><LinkOutlined /> 复制访问链接</a-menu-item
-              >
-              <a-menu-item
-                v-if="isOwner"
-                key="download"
-                :disabled="!app?.currentVersion || isGenerating || downloadingSource"
-                @click="downloadSource"
-                ><DownloadOutlined />
-                {{
-                  downloadingSource
-                    ? '正在打包'
-                    : app?.codeGenType === 'vue_project'
-                      ? '下载工程'
-                      : '下载源码'
-                }}</a-menu-item
-              >
-              <a-menu-item v-if="canManage" key="history" @click="historyOpen = true"
-                ><HistoryOutlined /> 版本历史</a-menu-item
-              >
-              <a-menu-item v-if="canManage" key="memory" @click="openMemory"
-                ><BulbOutlined /> 智能记忆</a-menu-item
-              >
-              <a-menu-item v-if="canManage" key="export" :disabled="exporting" @click="handleExport"
-                ><DownloadOutlined /> {{ exporting ? '正在导出' : '导出对话' }}</a-menu-item
-              >
-            </a-menu>
-          </template>
-        </a-dropdown>
+        <div v-if="activePanel === 'preview'" class="preview-device" aria-label="预览尺寸">
+          <button
+            type="button"
+            :aria-pressed="previewDevice === 'desktop'"
+            aria-label="桌面预览"
+            title="桌面预览"
+            @click="previewDevice = 'desktop'"
+          >
+            <DesktopOutlined />
+          </button>
+          <button
+            type="button"
+            :aria-pressed="previewDevice === 'mobile'"
+            aria-label="手机预览"
+            title="手机预览（390px）"
+            @click="previewDevice = 'mobile'"
+          >
+            <MobileOutlined />
+          </button>
+        </div>
+        <a-tooltip v-if="activePanel === 'preview'" title="刷新预览">
+          <a-button
+            type="text"
+            class="workspace-icon-button"
+            aria-label="刷新预览"
+            :disabled="!previewVisible"
+            @click="refreshPreview"
+          >
+            <template #icon><ReloadOutlined /></template>
+          </a-button>
+        </a-tooltip>
+        <a-tooltip v-if="activePanel === 'preview'" title="新窗口打开">
+          <a-button
+            type="text"
+            class="workspace-icon-button"
+            aria-label="新窗口打开"
+            :disabled="!previewVisible"
+            @click="openPreview"
+          >
+            <template #icon><LinkOutlined /></template>
+          </a-button>
+        </a-tooltip>
         <a-button
           v-if="isOwner"
           type="primary"
+          class="workspace-publish"
           :loading="deployLoading"
           :disabled="!app || isGenerating || deleting || deployLoading || actionLoading"
           @click="handleDeploy"
@@ -1303,8 +1305,77 @@ onBeforeUnmount(() => {
           <template #icon><CloudUploadOutlined /></template>
           {{ app?.deploymentStatus === 'ONLINE' ? '更新发布' : '发布应用' }}
         </a-button>
+        <a-dropdown :trigger="['click']" placement="bottomRight">
+          <a-button type="text" class="workspace-icon-button" aria-label="更多工作区操作">
+            <template #icon><MoreOutlined /></template>
+          </a-button>
+          <template #overlay>
+            <a-menu>
+              <a-menu-item key="view-status" disabled>
+                <InfoCircleOutlined />
+                {{ generationLabel(app?.generationStatus) }}
+                <template v-if="app?.codeGenType">
+                  · {{ codeGenTypeLabel(app.codeGenType) }}
+                </template>
+              </a-menu-item>
+              <a-menu-item key="rounds" @click="loadStatistics">
+                <HistoryOutlined />
+                {{ statistics ? `对话 ${statistics.roundCount} 轮，点击刷新` : '加载对话统计' }}
+              </a-menu-item>
+              <a-menu-divider />
+              <a-menu-item
+                v-if="isOwner && activePanel === 'preview' && previewVisible"
+                key="edit-mode"
+                :disabled="isGenerating || !previewReady || deployLoading || deleting"
+                @click="toggleEditMode"
+              >
+                <EditOutlined />
+                {{ isEditMode ? '退出编辑模式' : '编辑模式' }}
+              </a-menu-item>
+              <a-menu-item
+                key="detail"
+                :disabled="!app || appLoading"
+                @click="detailsOpen = true"
+              >
+                <InfoCircleOutlined /> 应用详情
+              </a-menu-item>
+              <a-menu-item key="share" :disabled="!shareUrl" @click="copyShareLink">
+                <LinkOutlined /> 复制访问链接
+              </a-menu-item>
+              <a-menu-item
+                v-if="isOwner"
+                key="download"
+                :disabled="!app?.currentVersion || isGenerating || downloadingSource"
+                @click="downloadSource"
+              >
+                <DownloadOutlined />
+                {{
+                  downloadingSource
+                    ? '正在打包'
+                    : app?.codeGenType === 'vue_project'
+                      ? '下载工程'
+                      : '下载源码'
+                }}
+              </a-menu-item>
+              <a-menu-item v-if="canManage" key="history" @click="historyOpen = true">
+                <HistoryOutlined /> 版本历史
+              </a-menu-item>
+              <a-menu-item v-if="canManage" key="memory" @click="openMemory">
+                <BulbOutlined /> 智能记忆
+              </a-menu-item>
+              <a-menu-item
+                v-if="canManage"
+                key="export"
+                :disabled="exporting"
+                @click="handleExport"
+              >
+                <DownloadOutlined /> {{ exporting ? '正在导出' : '导出对话' }}
+              </a-menu-item>
+            </a-menu>
+          </template>
+        </a-dropdown>
       </div>
-    </div>
+    </header>
 
     <div
       class="workspace-status"
@@ -1576,7 +1647,9 @@ onBeforeUnmount(() => {
           <div class="chat-panel__composer-footer">
             <a-tooltip v-if="isOwner" title="添加图片或文档（最多 5 个）">
               <a-button
-                size="small"
+                class="composer-attach"
+                type="text"
+                shape="circle"
                 :loading="uploading"
                 :disabled="isGenerating || appLoading || !historyLoaded || historyLoading"
                 @click="pickFiles"
@@ -1592,15 +1665,28 @@ onBeforeUnmount(() => {
               accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.json,.csv,.xml,.yml,.yaml"
               @change="handleFilesSelected"
             />
+            <span class="composer-mode-chip">{{
+              app?.codeGenType ? codeGenTypeLabel(app.codeGenType) : 'AI 创作'
+            }}</span>
             <span class="chat-panel__composer-hint">{{
               readOnlyHint || 'Ctrl / ⌘ + Enter 发送'
             }}</span>
-            <a-button v-if="isGenerating && isOwner" danger :loading="stopping" @click="handleStop"
-              ><template #icon><StopOutlined /></template>停止生成</a-button
+            <a-button
+              v-if="isGenerating && isOwner"
+              class="composer-send composer-send--stop"
+              danger
+              shape="circle"
+              aria-label="停止生成"
+              :loading="stopping"
+              @click="handleStop"
+              ><template #icon><StopOutlined /></template></a-button
             >
             <a-button
               v-else
               type="primary"
+              class="composer-send"
+              shape="circle"
+              aria-label="发送"
               :disabled="
                 !input.trim() ||
                 isGenerating ||
@@ -1615,9 +1701,8 @@ onBeforeUnmount(() => {
               @click="handleSend"
             >
               <template #icon>
-                <SendOutlined />
+                <ArrowUpOutlined />
               </template>
-              发送
             </a-button>
           </div>
         </div>
@@ -1644,79 +1729,6 @@ onBeforeUnmount(() => {
         <span />
       </div>
       <section id="workspace-preview" class="preview-panel" aria-label="应用预览与代码">
-        <div class="preview-panel__header">
-          <span class="preview-panel__title">
-            <LinkOutlined />
-            工作预览
-          </span>
-          <div class="preview-panel__tabs">
-            <button
-              type="button"
-              class="preview-panel__tab"
-              :class="{ 'preview-panel__tab--active': activePanel === 'preview' }"
-              :aria-pressed="activePanel === 'preview'"
-              @click="activePanel = 'preview'"
-            >
-              <EyeOutlined />预览
-            </button>
-            <button
-              type="button"
-              class="preview-panel__tab"
-              :class="{ 'preview-panel__tab--active': activePanel === 'code' }"
-              :aria-pressed="activePanel === 'code'"
-              :title="activePanel === 'code' ? '收起代码' : '展开代码'"
-              @click="activePanel = activePanel === 'code' ? 'preview' : 'code'"
-            >
-              <CodeOutlined />代码
-            </button>
-          </div>
-          <div v-if="activePanel === 'preview'" class="preview-panel__actions">
-            <div class="preview-device" aria-label="预览尺寸">
-              <button
-                type="button"
-                :aria-pressed="previewDevice === 'desktop'"
-                aria-label="桌面预览"
-                title="桌面预览"
-                @click="previewDevice = 'desktop'"
-              >
-                <DesktopOutlined />
-              </button>
-              <button
-                type="button"
-                :aria-pressed="previewDevice === 'mobile'"
-                aria-label="手机预览"
-                title="手机预览（390px）"
-                @click="previewDevice = 'mobile'"
-              >
-                <MobileOutlined />
-              </button>
-            </div>
-            <a-button
-              size="small"
-              type="text"
-              aria-label="刷新预览"
-              title="刷新预览"
-              :disabled="!previewVisible"
-              @click="refreshPreview"
-              ><ReloadOutlined
-            /></a-button>
-            <a-button
-              v-if="isOwner && previewVisible"
-              size="small"
-              :danger="isEditMode"
-              :disabled="isGenerating || !previewReady || deployLoading || deleting"
-              @click="toggleEditMode"
-            >
-              <template #icon><EditOutlined /></template>{{ isEditMode ? '退出编辑' : '编辑模式' }}
-            </a-button>
-            <a-button v-if="previewVisible" size="small" @click="openPreview">新窗口打开</a-button>
-          </div>
-          <div v-else class="preview-panel__actions">
-            <a-button size="small" @click="activePanel = 'preview'">
-              <template #icon><MenuFoldOutlined /></template>收起代码
-            </a-button>
-          </div>
-        </div>
         <div
           class="preview-panel__body"
           :class="{
@@ -2704,4 +2716,265 @@ onBeforeUnmount(() => {
 .preview-panel__mask {
   color: var(--forge-muted);
   background: rgb(255 253 249 / 86%);
-}</style>
+}
+/* Editorial workspace chrome */
+.app-chat-page {
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: var(--bg-canvas);
+}
+.app-chat-page__topbar {
+  flex-wrap: nowrap;
+  height: 52px;
+  min-height: 52px;
+  gap: 12px;
+  padding: 0 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+}
+.app-chat-page__topbar-left {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+}
+.app-chat-page__topbar-left .app-chat-page__back {
+  flex: none;
+  padding: 0 6px;
+  color: var(--text-secondary);
+  border-radius: 8px;
+}
+.app-chat-page__topbar-left .app-chat-page__back:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.topbar-back-text {
+  margin-left: 2px;
+  font-size: 12px;
+}
+.app-chat-page__app-name {
+  max-width: 250px;
+  padding: 6px 4px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-family: var(--forge-font-body);
+  font-size: 14px;
+  font-weight: 650;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+.app-chat-page__app-name:hover {
+  background: var(--bg-hover);
+}
+.workspace-version {
+  flex: none;
+  padding: 3px 8px;
+  color: var(--text-secondary);
+  font-family: var(--forge-font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+.workspace-version:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+.workspace-segmented {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  margin: 0 auto;
+  background: var(--bg-subtle);
+  border-radius: 10px;
+}
+.workspace-segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+.workspace-segmented button:hover {
+  color: var(--text-primary);
+}
+.workspace-segmented button.is-active {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+.app-chat-page__topbar-actions {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.app-chat-page__topbar-actions .workspace-icon-button {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  place-items: center;
+  color: var(--text-secondary);
+  border-radius: 8px;
+}
+.app-chat-page__topbar-actions .workspace-icon-button:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.app-chat-page__topbar-actions .workspace-publish {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  box-shadow: var(--shadow-card);
+}
+.app-chat-page .preview-device {
+  padding: 2px;
+  background: var(--bg-subtle);
+  border-radius: 9px;
+}
+.app-chat-page .preview-device button {
+  width: 28px;
+  height: 28px;
+  color: var(--text-muted);
+  border-radius: 7px;
+}
+.app-chat-page .preview-device button[aria-pressed='true'] {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+.chat-panel__composer {
+  margin: 12px;
+  padding: 12px 12px 9px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  box-shadow: var(--shadow-float);
+}
+.chat-panel__composer:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-float);
+}
+.chat-panel__composer :deep(textarea) {
+  padding: 2px 2px 4px;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.7;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.chat-panel__composer-footer {
+  gap: 7px;
+  margin-top: 7px;
+}
+.composer-attach {
+  display: inline-grid;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border-radius: 50%;
+}
+.composer-attach:hover {
+  color: var(--text-primary) !important;
+  background: var(--bg-hover) !important;
+}
+.composer-mode-chip {
+  padding: 3px 8px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+.chat-panel__composer-hint {
+  margin-right: 0;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.composer-send {
+  display: inline-grid;
+  flex: none;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  place-items: center;
+  color: var(--action-primary-text) !important;
+  background: var(--action-primary-bg) !important;
+  border-color: var(--action-primary-bg) !important;
+  border-radius: 50%;
+  box-shadow: var(--shadow-card);
+}
+.composer-send:hover {
+  color: #fff !important;
+  background: #2b2b32 !important;
+  border-color: #2b2b32 !important;
+}
+.composer-send:disabled {
+  color: var(--text-muted) !important;
+  background: var(--bg-subtle) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: none;
+}
+.composer-send--stop {
+  color: #fff !important;
+  background: var(--accent-brand) !important;
+  border-color: var(--accent-brand) !important;
+}
+.composer-send--stop:hover {
+  background: var(--forge-orange-deep) !important;
+  border-color: var(--forge-orange-deep) !important;
+}
+@media (max-width: 1100px) {
+  .app-chat-page__topbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 52px;
+    padding: 6px 8px;
+  }
+  .topbar-back-text,
+  .workspace-segmented button span {
+    display: none;
+  }
+  .workspace-segmented {
+    margin: 0;
+  }
+  .app-chat-page__app-name {
+    max-width: 150px;
+  }
+}
+@media (max-width: 700px) {
+  .app-chat-page__topbar {
+    gap: 5px;
+  }
+  .chat-panel__composer-hint {
+    display: none;
+  }
+  .composer-mode-chip {
+    max-width: 86px;
+  }
+}
+
+</style>
