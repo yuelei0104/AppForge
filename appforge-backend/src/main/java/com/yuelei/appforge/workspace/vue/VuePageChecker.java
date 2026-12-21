@@ -139,6 +139,7 @@ public class VuePageChecker {
         Path profile = null;
         Path output = null;
         Process process = null;
+        WindowsJob job = null;
         try {
             profile = Files.createTempDirectory("appforge-page-check-");
             output = Files.createTempFile("appforge-page-check-", ".html");
@@ -170,6 +171,7 @@ public class VuePageChecker {
                             .redirectOutput(output.toFile())
                             .redirectError(ProcessBuilder.Redirect.DISCARD)
                             .start();
+            job = WindowsJob.limit(process, 768L * 1024 * 1024, 50, 16);
             Process active = process;
             parent.onCancel(
                     () -> {
@@ -198,6 +200,7 @@ public class VuePageChecker {
             throw new AppGenerationService.GenerationStoppedException();
         } finally {
             destroy(process);
+            if (job != null) job.close();
             deleteTree(profile);
             if (output != null)
                 try {

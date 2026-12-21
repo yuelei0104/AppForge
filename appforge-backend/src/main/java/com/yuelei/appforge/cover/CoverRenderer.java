@@ -1,81 +1,56 @@
 package com.yuelei.appforge.cover;
 
-import io.github.bonigarcia.wdm.WebDriverManager;
+import com.yuelei.appforge.workspace.vue.WindowsJob;
 
-import org.openqa.selenium.*;
-import org.openqa.selenium.chrome.*;
-import org.openqa.selenium.remote.http.ClientConfig;
-import org.openqa.selenium.support.ui.WebDriverWait;
 import org.springframework.stereotype.Component;
 
-import java.io.ByteArrayInputStream;
 import java.net.URI;
-import java.net.http.*;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
 
 import javax.imageio.*;
 
+/** 封面截图使用系统 Chrome 的 headless CLI，不依赖与 Chrome 版本绑定的 ChromeDriver。 */
 @Component
 public class CoverRenderer {
+    private static final int SCREENSHOT_TIMEOUT_SECONDS = 35;
+
     /** An attempt owns its browser; cancellation may only stop that browser's process. */
     public static final class Session implements AutoCloseable {
-        private ChromeDriverService service;
-        private ChromeDriver driver;
+        private Process process;
+        private WindowsJob job;
         private Path profile;
         private boolean closed;
 
-        synchronized void service(ChromeDriverService value) {
+        synchronized void attach(Process value, WindowsJob resourceJob, Path profileDir) {
             if (closed) {
-                value.stop();
+                stop(value, resourceJob);
+                if (profileDir != null) AppCoverWorker.removeDirectory(profileDir);
                 throw new IllegalStateException("截图已取消");
             }
-            service = value;
-        }
-
-        synchronized void driver(ChromeDriver value) {
-            if (closed) {
-                value.quit();
-                throw new IllegalStateException("截图已取消");
-            }
-            driver = value;
-            Object chrome = value.getCapabilities().getCapability("chrome");
-            if (chrome instanceof Map<?, ?> info && info.get("userDataDir") instanceof String raw) {
-                Path path = Path.of(raw).toAbsolutePath().normalize();
-                if (path.startsWith(
-                                Path.of(System.getProperty("java.io.tmpdir"))
-                                        .toAbsolutePath()
-                                        .normalize())
-                        && path.getFileName()
-                                .toString()
-                                .matches(
-                                        "(?:scoped_dir[0-9_]+|\\.?org\\.chromium\\.Chromium\\.[A-Za-z0-9]+)"))
-                    profile = path;
-            }
+            process = value;
+            job = resourceJob;
+            profile = profileDir;
         }
 
         @Override
         public synchronized void close() {
             if (closed) return;
             closed = true;
-            if (driver != null) {
-                Object pid = driver.getCapabilities().getCapability("goog:processID");
-                if (pid instanceof Number n)
-                    ProcessHandle.of(n.longValue())
-                            .ifPresent(
-                                    p -> {
-                                        p.descendants().forEach(ProcessHandle::destroyForcibly);
-                                        p.destroyForcibly();
-                                    });
-            }
-            if (service != null) service.stop();
-            if (driver != null)
-                try {
-                    driver.quit();
-                } catch (RuntimeException ignored) {
-                }
+            stop(process, job);
             if (profile != null) AppCoverWorker.removeDirectory(profile);
+        }
+
+        private static void stop(Process value, WindowsJob resourceJob) {
+            if (value != null) {
+                value.descendants().forEach(ProcessHandle::destroyForcibly);
+                value.destroyForcibly();
+            }
+            if (resourceJob != null) resourceJob.close();
         }
     }
 
@@ -94,84 +69,106 @@ public class CoverRenderer {
         if (response.statusCode() != 200
                 || !marker.equals(response.headers().firstValue("X-AppForge-Cover").orElse("")))
             throw new IllegalStateException("截图页面授权或版本校验失败");
-        if (config.getDriverPath() == null || config.getDriverPath().isBlank())
-            WebDriverManager.chromedriver().timeout(20).setup();
-        var builder = new ChromeDriverService.Builder().usingAnyFreePort();
-        if (config.getDriverPath() != null && !config.getDriverPath().isBlank())
-            builder.usingDriverExecutable(Path.of(config.getDriverPath()).toFile());
-        var service = builder.build();
-        session.service(service);
-        ChromeOptions options = new ChromeOptions();
-        options.addArguments(
-                "--headless=new",
-                "--disable-gpu",
-                "--no-sandbox",
-                "--disable-dev-shm-usage",
-                "--disable-extensions",
-                "--window-size=1600,900",
-                "--no-proxy-server");
-        options.addArguments(config.getChromeArguments());
-        if (config.getChromeBinary() != null && !config.getChromeBinary().isBlank())
-            options.setBinary(config.getChromeBinary());
-        options.setPageLoadStrategy(PageLoadStrategy.NONE);
-        ChromeDriver driver =
-                new ChromeDriver(
-                        service,
-                        options,
-                        ClientConfig.defaultConfig()
-                                .connectionTimeout(Duration.ofSeconds(10))
-                                .readTimeout(Duration.ofSeconds(35)));
-        session.driver(driver);
-        driver.manage().timeouts().pageLoadTimeout(Duration.ofSeconds(30));
-        driver.manage().timeouts().scriptTimeout(Duration.ofSeconds(10));
-        driver.manage().window().setSize(new Dimension(1600, 900));
-        driver.get(uri.toString());
-        new WebDriverWait(driver, Duration.ofSeconds(10))
-                .until(d -> !d.findElements(By.cssSelector("meta[name='appforge-cover']")).isEmpty());
-        if (!marker.equals(
-                driver.findElement(By.cssSelector("meta[name='appforge-cover']"))
-                        .getAttribute("content"))) throw new IllegalStateException("截图页面发生跳转");
-        driver.switchTo().frame(driver.findElement(By.id("cover-content")));
-        new WebDriverWait(driver, Duration.ofSeconds(10))
-                .until(
-                        d ->
-                                Boolean.TRUE.equals(
-                                        ((JavascriptExecutor) d)
-                                                .executeScript(
-                                                        "return document.readyState !== 'loading'"
-                                                            + " && !!document.body &&"
-                                                            + " document.body.children.length > 0"
-                                                            + " && (!document.querySelector('#app')"
-                                                            + " || document.querySelector('#app').children.length"
-                                                            + " > 0)")));
-        driver.executeAsyncScript(
-                "const done=arguments[arguments.length-1];const"
-                    + " ready=Promise.all([document.fonts?document.fonts.ready:Promise.resolve(),...Array.from(document.images).map(i=>i.complete?Promise.resolve():new"
-                    + " Promise(r=>{i.onload=r;i.onerror=r}))]);Promise.race([ready,new"
-                    + " Promise(r=>setTimeout(r,2500))]).then(()=>requestAnimationFrame(()=>requestAnimationFrame(done)));");
-        driver.switchTo().defaultContent();
-        var image =
-                ImageIO.read(new ByteArrayInputStream(driver.getScreenshotAs(OutputType.BYTES)));
-        if (image == null) throw new IllegalStateException("截图尺寸或格式无效");
-        Path output = directory.resolve("cover.jpg");
-        var writer = ImageIO.getImageWritersByFormatName("jpeg").next();
-        try (var stream = ImageIO.createImageOutputStream(output.toFile())) {
-            writer.setOutput(stream);
-            var parameters = writer.getDefaultWriteParam();
-            parameters.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-            parameters.setCompressionQuality(.75f);
-            var rgb =
-                    new java.awt.image.BufferedImage(
-                            1600, 900, java.awt.image.BufferedImage.TYPE_INT_RGB);
-            var g = rgb.createGraphics();
-            g.drawImage(image, 0, 0, 1600, 900, null);
-            g.dispose();
-            writer.write(null, new IIOImage(rgb, null, null), parameters);
+
+        String chrome = chromeBinary(config);
+        Path profile = Files.createTempDirectory("appforge-cover-chrome-");
+        Path screenshot = profile.resolve("screenshot.png");
+        Process process = null;
+        try {
+            List<String> command =
+                    new ArrayList<>(
+                            List.of(
+                                    chrome,
+                                    "--headless=new",
+                                    "--disable-gpu",
+                                    "--no-sandbox",
+                                    "--disable-dev-shm-usage",
+                                    "--disable-extensions",
+                                    "--no-first-run",
+                                    "--no-default-browser-check",
+                                    "--disable-background-networking",
+                                    "--hide-scrollbars",
+                                    "--force-device-scale-factor=1",
+                                    "--window-size=1600,900",
+                                    "--user-data-dir=" + profile,
+                                    "--virtual-time-budget=5000",
+                                    "--screenshot=" + screenshot,
+                                    uri.toString()));
+            if (config.getChromeArguments() != null) command.addAll(1, config.getChromeArguments());
+            process =
+                    new ProcessBuilder(command)
+                            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                            .redirectError(ProcessBuilder.Redirect.DISCARD)
+                            .start();
+            WindowsJob job = null;
+            try {
+                job = WindowsJob.limit(process, 768L * 1024 * 1024, 50, 16);
+                session.attach(process, job, profile);
+            } catch (RuntimeException error) {
+                if (process != null) {
+                    process.descendants().forEach(ProcessHandle::destroyForcibly);
+                    process.destroyForcibly();
+                }
+                if (job != null) job.close();
+                AppCoverWorker.removeDirectory(profile);
+                throw error;
+            }
+            boolean exited = process.waitFor(SCREENSHOT_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+            if (!exited) {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
+                process.destroyForcibly();
+                throw new IllegalStateException("截图页面加载超时");
+            }
+            if (process.exitValue() != 0 || !Files.isRegularFile(screenshot))
+                throw new IllegalStateException("截图页面加载失败");
+            var image = ImageIO.read(screenshot.toFile());
+            if (image == null) throw new IllegalStateException("截图尺寸或格式无效");
+            Path output = directory.resolve("cover.jpg");
+            var writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+            try (var stream = ImageIO.createImageOutputStream(output.toFile())) {
+                writer.setOutput(stream);
+                var parameters = writer.getDefaultWriteParam();
+                parameters.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+                parameters.setCompressionQuality(.75f);
+                var rgb =
+                        new java.awt.image.BufferedImage(
+                                1600, 900, java.awt.image.BufferedImage.TYPE_INT_RGB);
+                var g = rgb.createGraphics();
+                g.drawImage(image, 0, 0, 1600, 900, null);
+                g.dispose();
+                writer.write(null, new IIOImage(rgb, null, null), parameters);
+            } finally {
+                writer.dispose();
+            }
+            if (Files.size(output) == 0 || Files.size(output) > 1_048_576)
+                throw new IllegalStateException("封面大小无效");
+            return output;
         } finally {
-            writer.dispose();
+            session.close();
         }
-        if (Files.size(output) == 0 || Files.size(output) > 1_048_576)
-            throw new IllegalStateException("封面大小无效");
-        return output;
+    }
+
+    private static String chromeBinary(CoverProperties config) {
+        if (config.getChromeBinary() != null && !config.getChromeBinary().isBlank())
+            return config.getChromeBinary();
+        for (String name :
+                List.of(
+                        "APPFORGE_COVER_CHROME_BINARY",
+                        "APPFORGE_PAGE_CHECK_CHROME_BINARY",
+                        "APPFORGE_CHROME_BINARY",
+                        "CHROME_PATH")) {
+            String value = System.getenv(name);
+            if (value != null && !value.isBlank() && Files.isRegularFile(Path.of(value)))
+                return value;
+        }
+        for (String path :
+                List.of(
+                        "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+                        "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+                        "/usr/bin/google-chrome",
+                        "/usr/bin/chromium")) {
+            if (Files.isRegularFile(Path.of(path))) return path;
+        }
+        throw new IllegalStateException("未找到可用的 Chrome");
     }
 }
