@@ -78,6 +78,12 @@ public class VuePageChecker {
 
     @Resource private CoverProperties coverProperties;
 
+    @Resource private DockerPageCheck isolatedBrowser;
+
+    /** Host mode is an explicit development-only escape hatch, never a sandbox fallback. */
+    @Value("${appforge.page-check.mode:docker}")
+    private String browserMode = "docker";
+
     @Value("${appforge.page-check.chrome-binary:}")
     private String configuredChromeBinary = "";
 
@@ -96,14 +102,24 @@ public class VuePageChecker {
                     "SOURCE_PAGE_RESOURCE_MISSING",
                     "页面检查发现缺少必要资源：" + String.join("、", missing));
         }
+        Map<String, String> served = new HashMap<>(runtime);
+        served.put("dist/index.html", injectProbe(index));
+        if ("docker".equals(browserMode)) {
+            DockerPageCheck browser = isolatedBrowser == null ? new DockerPageCheck() : isolatedBrowser;
+            for (String candidate : routes(sources)) {
+                parent.check();
+                checkState(browser.render(parent, served, candidate, PAGE_CSP), candidate);
+            }
+            return;
+        }
+        if (!"host".equals(browserMode))
+            throw environmentFailure("ENV_PAGE_CHECK_UNAVAILABLE", "页面检查模式配置无效");
         String chrome = chromeBinary();
         if (chrome == null) {
             throw environmentFailure(
                     "ENV_PAGE_CHECK_UNAVAILABLE", "页面加载检查服务暂不可用：未找到可用的 Chrome");
         }
         String route = "/";
-        Map<String, String> served = new HashMap<>(runtime);
-        served.put("dist/index.html", injectProbe(index));
         RuntimeServer server = null;
         NetworkGuard guard = null;
         try {
@@ -180,8 +196,8 @@ public class VuePageChecker {
                 destroy(process);
                 process.waitFor(3, TimeUnit.SECONDS);
                 parent.check();
-                throw sourceFailure(
-                        "SOURCE_PAGE_LOAD_FAILED", "页面加载检查超时：路由 #" + route);
+                throw environmentFailure(
+                        "ENV_PAGE_CHECK_TIMEOUT", "页面加载检查超时：路由 #" + route);
             }
             parent.check();
             if (process.exitValue() != 0) {

@@ -20,6 +20,36 @@ class CoverChromeTest extends CoverTestDatabase {
     @TempDir Path directory;
 
     @Test
+    void generatedCoverCannotFetchOrNavigateToAnotherLoopbackService() throws Exception {
+        var hits = new java.util.concurrent.atomic.AtomicInteger();
+        HttpServer canary = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        canary.createContext("/secret", exchange -> {
+            hits.incrementAndGet();
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
+        });
+        canary.start();
+        try {
+            String target = "http://127.0.0.1:" + canary.getAddress().getPort() + "/secret";
+            jdbc.update("DELETE FROM app_version WHERE appId=1");
+            files(1, 1, Map.of("index.html", "<!doctype html><html><body><h1>cover ready</h1>"
+                    + "<script>fetch('" + target + "').catch(()=>{});new Image().src='" + target
+                    + "';try{top.location.href='" + target + "'}catch(e){}</script></body></html>"));
+            var attempt = claim();
+            config.setDriverPath(System.getenv("APPFORGE_COVER_DRIVER_PATH"));
+            config.setChromeBinary(System.getenv("APPFORGE_COVER_CHROME_BINARY"));
+            extraArguments();
+            try (var server = newServer(attempt); var session = new CoverRenderer.Session()) {
+                Path image = new CoverRenderer().render(URI.create("http://127.0.0.1:"
+                        + server.server.getAddress().getPort() + "/render?token=" + attempt.renderToken()),
+                        attempt.id() + ":" + attempt.execution(), directory, config, session);
+                assertNotNull(ImageIO.read(image.toFile()));
+                assertEquals(0, hits.get(), "CSP and iframe sandbox must block fetch, image and top navigation");
+            }
+        } finally { canary.stop(0); }
+    }
+
+    @Test
     void actualPrivateNativeScreenshotIsJpegAndRejectsBadToken() throws Exception {
         var attempt = claim();
         config.setDriverPath(System.getenv("APPFORGE_COVER_DRIVER_PATH"));

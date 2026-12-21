@@ -24,9 +24,9 @@
 
 ## 页面加载检查
 
-在构建之后、提交版本之前执行。后端用本地临时 HTTP 服务提供刚构建的 `dist`，把错误监听脚本注入到 `<head>` 开头、位于应用脚本之前，再用系统 Chrome 的 headless `--dump-dom --virtual-time-budget=4000` 执行页面。Chrome 退出后解析页面状态；单个 Chrome 进程最多等待 15 秒，超时会终止并判为页面检查失败。
+在构建之后、提交版本之前执行。默认在无网络的受限 Docker 浏览器中提供刚构建的 `dist`，把错误监听脚本注入到 `<head>` 开头、位于应用脚本之前，再用容器内 Chromium 的 headless `--dump-dom --virtual-time-budget=4000` 执行页面。单路由 Chrome 最多运行 15 秒，Docker 调用最多等待 30 秒；超时属于 `ENV_PAGE_CHECK_TIMEOUT`，不进入源码自愈。需预先构建浏览器镜像，见 [隔离浏览器运行说明](../docker/page-check/README.md)。
 
-页面检查的 Chrome 通过仅允许本次检查临时服务的代理访问网络；临时服务响应带 CSP。外部地址、其他 loopback 端口和重定向目标用 canary 请求验证不会到达，CSP 作为第二层浏览器侧限制。
+默认 Docker 模式使用 OS 级进程/内存/CPU 限制和独立 network-none 网络空间，临时页面服务也在容器内，宿主机其他 loopback 端口不可达；容器只挂载本次生成产物 JSON，不挂载 Docker Socket、用户配置或密钥。CSP 继续作为浏览器侧限制。显式开发模式 `host` 保留旧的 allowlist 代理和 CSP，但不具备 OS 级资源硬隔离，不能用于关闭 P0-08。
 
 检查覆盖：
 
@@ -35,7 +35,7 @@
 - `dist/index.html` 引用的本地脚本和样式资源存在；
 - 未捕获的 `error` 与 `unhandledrejection`。
 
-这只是基础页面检查，不代表所有业务功能正确。优先使用 `appforge.page-check.chrome-binary` 或 `APPFORGE_PAGE_CHECK_CHROME_BINARY`、`APPFORGE_CHROME_BINARY`、`CHROME_PATH` 指定 Chrome，也可使用系统常见安装路径。
+这只是基础页面检查，不代表所有业务功能正确。Docker/镜像缺失时返回环境错误，不自动回退到 host；只有显式开发模式 `host` 才使用 `appforge.page-check.chrome-binary` 等系统 Chrome 配置。
 
 ## 取消、预算与证据
 
@@ -56,14 +56,17 @@
 | `appforge.self-heal.max-changed-chars` | `APPFORGE_SELF_HEAL_MAX_CHANGED_CHARS` | `20000` |
 | `appforge.self-heal.output-tokens-per-round` | `APPFORGE_SELF_HEAL_OUTPUT_TOKENS_PER_ROUND` | `12000` |
 | `appforge.self-heal.max-output-tokens-per-reply` | `APPFORGE_SELF_HEAL_MAX_OUTPUT_TOKENS_PER_REPLY` | `8192` |
-| `appforge.page-check.chrome-binary` | `APPFORGE_PAGE_CHECK_CHROME_BINARY` | 空（自动查找系统 Chrome） |
+| `appforge.page-check.mode` | `APPFORGE_PAGE_CHECK_MODE` | `docker`；`host` 仅供开发验证 |
+| `appforge.page-check.image` | `APPFORGE_PAGE_CHECK_IMAGE` | `appforge-page-check:1`（必须预先构建） |
+| `appforge.page-check.chrome-binary` | `APPFORGE_PAGE_CHECK_CHROME_BINARY` | 空；仅 host 模式使用 |
 
 ## 测试
 
 - `VueSelfHealerTest`：两轮成功、相同指纹停止、第二轮非 SOURCE 停止、轮数硬上限、策略拒绝、无修改、页面检查失败后第二轮成功、取消、文件数和变更规模限制。
 - `ProjectTaskRepairPolicyTest`：同长度替换按新增+删除计数、删除和删除后新建计入预算、`package.json`/`vite.config.js`、路径穿越和符号链接写入被拒绝。
 - `VuePageCheckerTest`：路由提取、资源引用检查；设置 `APPFORGE_PAGE_CHECK_TEST=1` 和 `APPFORGE_PAGE_CHECK_CHROME` 时执行真实 Chrome 的入口渲染和未捕获脚本异常检查，并验证实际打开 `/about` 路由时能捕获该路由异常。
-- `VueProjectRuntimeTest`：设置 `APPFORGE_DOCKER_TEST=true`、`APPFORGE_PAGE_CHECK_TEST=1`、`APPFORGE_PAGE_CHECK_CHROME` 后，对真实 Docker 构建出的 Vue 项目执行页面检查。
+- `DockerPageCheckTest`：默认执行隔离参数、禁止 host 回退及错误分类契约；设置 `APPFORGE_PAGE_CHECK_DOCKER_TEST=true` 后执行真实容器渲染、静态路由异常和宿主机 canary 验证。
+- `VueProjectRuntimeTest`：构建两种固定镜像后，设置 `APPFORGE_DOCKER_TEST=true` 和 `APPFORGE_PAGE_CHECK_TEST=1`，对真实 Docker 构建出的 Vue 项目执行隔离页面检查。
 - `VueProjectTest`：修复结果才能提交下一版本；修复失败不产生新版本并保留旧版本。
 - `VueSelfHealLiveTest`（显式启用）：真实模型修复固定语法错误样例，记录轮数、耗时、Token、前后源码和版本状态；本次结果见 [真实模型验收记录](20-self-heal-acceptance.md)。
 - 自愈证据使用 H2 真实事务测试；数据库迁移为 `sql/migrations/20261218_self_heal.sql`。

@@ -1,7 +1,5 @@
 package com.yuelei.appforge.cover;
 
-import io.github.bonigarcia.wdm.WebDriverManager;
-
 import org.openqa.selenium.*;
 import org.openqa.selenium.chrome.*;
 import org.openqa.selenium.remote.http.ClientConfig;
@@ -94,11 +92,15 @@ public class CoverRenderer {
         if (response.statusCode() != 200
                 || !marker.equals(response.headers().firstValue("X-AppForge-Cover").orElse("")))
             throw new IllegalStateException("截图页面授权或版本校验失败");
-        if (config.getDriverPath() == null || config.getDriverPath().isBlank())
-            WebDriverManager.chromedriver().timeout(20).setup();
+        // No supplied executable: Selenium Manager resolves the driver for options.setBinary().
+        // Do not export a process-global webdriver.chrome.driver through WebDriverManager:
+        // it can pin a stale driver even after the installed browser has updated.
         var builder = new ChromeDriverService.Builder().usingAnyFreePort();
-        if (config.getDriverPath() != null && !config.getDriverPath().isBlank())
+        if (config.getDriverPath() != null && !config.getDriverPath().isBlank()) {
+            if (!Files.isRegularFile(Path.of(config.getDriverPath())))
+                throw new IllegalStateException("配置的 ChromeDriver 不存在，请清空驱动路径启用自动匹配，或提供匹配版本");
             builder.usingDriverExecutable(Path.of(config.getDriverPath()).toFile());
+        }
         var service = builder.build();
         session.service(service);
         ChromeOptions options = new ChromeOptions();

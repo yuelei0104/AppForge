@@ -22,11 +22,13 @@ concurrency:
 jobs:
   docker-build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     env:
       APPFORGE_PASSWORD_REDIS_TEST: 'true'
       APPFORGE_PASSWORD_REDIS_PORT: '16379'
       APPFORGE_DOCKER_TEST: 'true'
+      APPFORGE_PAGE_CHECK_TEST: '1'
+      APPFORGE_PAGE_CHECK_DOCKER_TEST: 'true'
       APPFORGE_COVER_CHROME_TEST: 'true'
       APPFORGE_COVER_MYSQL_TEST: 'true'
       APPFORGE_COVER_MYSQL_URL: 'jdbc:mysql://127.0.0.1:13306/appforge_cover_test?serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false'
@@ -60,9 +62,11 @@ jobs:
         run: docker version
       - name: Build fixed Vue builder image
         run: docker build -t appforge-vue-builder:20.19.0 docker/vue-builder
+      - name: Build restricted page-check image
+        run: docker build -f docker/page-check/Dockerfile -t appforge-page-check:1 .
       - name: Verify streams, workspace and actual Docker builds
         working-directory: appforge-backend
-        run: bash mvnw -B -Dtest=PasswordRecoveryTest,UserAccountSettingsTest,GuardrailPipelineTest,LlmPromptReviewerTest,PromptSafetyInputGuardrailTest,GuardrailAppServiceTest,AppControllerGuardrailTest,VisualEditToolsTest,CoverTaskTest,CoverWorkerTest,CoverHttpTest,CoverChromeTest,CoverMySqlTest,VueBuilderRegistrationTest,VueProjectRuntimeTest,ToolStreamHandlerTest,VueToolStreamingTest,VueToolHttpCancellationTest,LangchainConfigurationTest,NativeCodeCompletionTest,CancellableCodeStreamTest,NativeAssetsTest,NativeSourceDownloadTest,AiCodeGeneratorServiceFactoryTest,AppCreationModeTest,AppWorkspaceTest,AiCodeGeneratorFacadeMemoryTest,AppServiceAccessTest,ChatHistoryIntegrationTest,ChatConversationExtensionsTest,AppMetadataTest,CodeParserTest,VueProjectTest,BuildLogParserTest,GenerationFailureResolverTest,GenerationErrorServiceTest,VueSelfHealerTest,VuePageCheckerTest,ProjectTaskRepairPolicyTest,Week7WorkspaceConsistencyTest,GenerationLogSanitizerTest test
+        run: bash mvnw -B -Dtest=PasswordRecoveryTest,UserAccountSettingsTest,GuardrailPipelineTest,LlmPromptReviewerTest,PromptSafetyInputGuardrailTest,GuardrailAppServiceTest,AppControllerGuardrailTest,VisualEditToolsTest,CoverTaskTest,CoverWorkerTest,CoverHttpTest,CoverChromeTest,CoverMySqlTest,VueBuilderRegistrationTest,VueProjectRuntimeTest,ToolStreamHandlerTest,VueToolStreamingTest,VueToolHttpCancellationTest,LangchainConfigurationTest,NativeCodeCompletionTest,CancellableCodeStreamTest,NativeAssetsTest,NativeSourceDownloadTest,AiCodeGeneratorServiceFactoryTest,AppCreationModeTest,AppWorkspaceTest,AiCodeGeneratorFacadeMemoryTest,AppServiceAccessTest,ChatHistoryIntegrationTest,ChatConversationExtensionsTest,AppMetadataTest,CodeParserTest,VueProjectTest,BuildLogParserTest,GenerationFailureResolverTest,GenerationErrorServiceTest,VueSelfHealerTest,VuePageCheckerTest,ProjectTaskRepairPolicyTest,Week7WorkspaceConsistencyTest,Week9LeaseProcessTest,DockerPageCheckTest,GenerationLogSanitizerTest test
       - name: Screenshot the actual Docker-built Vue project
         working-directory: appforge-backend
         env:
@@ -80,6 +84,7 @@ jobs:
             appforge-backend/target/cover-render-fixture.json
             appforge-backend/target/vue-runtime-evidence
             appforge-backend/target/surefire-reports/TEST-*.xml
+            appforge-backend/target/week9-evidence
             appforge-backend/target/native-source-fixture.zip
             appforge-backend/target/tool-stream-browser-fixture.json
             appforge-backend/target/native-preview-fixture

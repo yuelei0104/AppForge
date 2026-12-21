@@ -112,7 +112,8 @@ app:
     enabled: true
     base-url: http://127.0.0.1:8123/api
     public-base-url: http://localhost:8123/api
-    driver-path: C:\Users\aimin\.cache\selenium\chromedriver\win64\157.0.8103.38\chromedriver.exe
+    chrome-binary: ${APPFORGE_COVER_CHROME_BINARY:}
+    driver-path: ${APPFORGE_COVER_DRIVER_PATH:}
 
 appforge:
   generation:
@@ -142,6 +143,8 @@ appforge:
     output-tokens-per-round: ${APPFORGE_SELF_HEAL_OUTPUT_TOKENS_PER_ROUND:12000}
     max-output-tokens-per-reply: ${APPFORGE_SELF_HEAL_MAX_OUTPUT_TOKENS_PER_REPLY:8192}
   page-check:
+    mode: ${APPFORGE_PAGE_CHECK_MODE:docker}
+    image: ${APPFORGE_PAGE_CHECK_IMAGE:appforge-page-check:1}
     chrome-binary: ${APPFORGE_PAGE_CHECK_CHROME_BINARY:}
 
 management:

@@ -52,6 +52,7 @@ class VuePageCheckerTest {
     void headlessPageCheckAcceptsRenderedEntryAndCatchesUncaughtScriptErrors() {
         assumeTrue("1".equals(System.getenv("APPFORGE_PAGE_CHECK_TEST")));
         var checker = new VuePageChecker();
+        ReflectionTestUtils.setField(checker, "browserMode", "host");
         String chrome = System.getenv("APPFORGE_PAGE_CHECK_CHROME");
         assumeTrue(chrome != null && Files.isRegularFile(Path.of(chrome)));
         ReflectionTestUtils.setField(checker, "configuredChromeBinary", chrome);
@@ -106,6 +107,7 @@ class VuePageCheckerTest {
     void headlessPageCheckBlocksLoopbackAndRedirectTargetsWithCanaryProof() throws Exception {
         assumeTrue("1".equals(System.getenv("APPFORGE_PAGE_CHECK_TEST")));
         var checker = new VuePageChecker();
+        ReflectionTestUtils.setField(checker, "browserMode", "host");
         String chrome = System.getenv("APPFORGE_PAGE_CHECK_CHROME");
         assumeTrue(chrome != null && Files.isRegularFile(Path.of(chrome)));
         ReflectionTestUtils.setField(checker, "configuredChromeBinary", chrome);
