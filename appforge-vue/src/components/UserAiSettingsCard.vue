@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { KeyOutlined } from '@ant-design/icons-vue'
+import { CheckOutlined, DownOutlined, KeyOutlined } from '@ant-design/icons-vue'
 import { message, Modal } from 'ant-design-vue'
 import {
   deleteAiCredential,
@@ -19,10 +19,14 @@ const error = ref('')
 const apiKeys = reactive<Record<string, string>>({})
 const busy = reactive<Record<string, string>>({})
 const formErrors = reactive<Record<string, string>>({})
+const activeProvider = ref('')
 
 const providers = computed(() => overview.value?.providers ?? [])
 const selectedStatus = computed(() =>
   providers.value.find((item) => item.provider === overview.value?.selectedProvider),
+)
+const activeStatus = computed(() =>
+  providers.value.find((item) => item.provider === activeProvider.value),
 )
 
 function ensureState(provider: string) {
@@ -33,6 +37,22 @@ function ensureState(provider: string) {
 
 function isSelected(provider: string) {
   return overview.value?.selectedProvider === provider
+}
+
+function ensureActiveProvider() {
+  if (activeStatus.value) return
+  activeProvider.value = selectedStatus.value?.provider || providers.value[0]?.provider || ''
+}
+
+function providerMark(provider: AiCredentialStatus) {
+  return (provider.providerLabel || provider.provider || '?').trim().slice(0, 1).toUpperCase()
+}
+
+function sourceTone(provider: AiCredentialStatus) {
+  if (provider.effectiveSource === 'USER') return 'user'
+  if (provider.effectiveSource === 'PLATFORM') return 'platform'
+  if (provider.effectiveSource === 'ERROR') return 'error'
+  return 'none'
 }
 
 function canSelect(provider: AiCredentialStatus) {
@@ -53,6 +73,7 @@ async function load(showLoading = true) {
     }
     overview.value = response.data.data
     response.data.data.providers.forEach((item) => ensureState(item.provider))
+    ensureActiveProvider()
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : '读取模型 Key 状态失败，请稍后重试'
   } finally {
@@ -152,6 +173,7 @@ async function select(provider: AiCredentialStatus) {
     }
     overview.value = response.data.data
     response.data.data.providers.forEach((item) => ensureState(item.provider))
+    activeProvider.value = provider.provider
     message.success(`之后的生成任务将使用 ${provider.providerLabel}`)
   } catch (failure) {
     formErrors[provider.provider] =
@@ -159,6 +181,16 @@ async function select(provider: AiCredentialStatus) {
   } finally {
     busy[provider.provider] = ''
   }
+}
+
+function chooseProvider(providerKey: string) {
+  activeProvider.value = providerKey
+  const status = providers.value.find((item) => item.provider === providerKey)
+  if (status && canSelect(status)) void select(status)
+}
+
+function onMenuClick(info: { key: string }) {
+  chooseProvider(info.key)
 }
 
 function remove(provider: AiCredentialStatus) {
@@ -199,11 +231,10 @@ onMounted(() => load())
       <h2 id="ai-credential-title">模型 API Key</h2>
     </div>
     <p class="card-description">
-      支持 DeepSeek、千问、OpenAI 三家 API Key。你可以同时保存多家 Key，并通过“设为当前”
-      选择下一次生成任务使用的 Provider；只保存 Key 不会自动切换当前 Provider。运行中的任务继续使用启动时的快照。
+      每个 Provider 独立保存 API Key；只保存不会自动切换当前 Provider。运行中的任务继续使用启动时的快照。
     </p>
     <div v-if="selectedStatus" class="ai-current">
-      <span>下一次生成使用</span>
+      <span>下次生成使用</span>
       <strong>{{ selectedStatus.providerLabel }}</strong>
       <span>·</span>
       <span>{{ selectedStatus.effectiveSourceLabel }}</span>
@@ -217,40 +248,101 @@ onMounted(() => load())
       class="ai-notice"
     />
     <a-spin :spinning="loading">
+      <div v-if="providers.length" class="ai-provider-picker">
+        <div class="ai-picker-label">模型 Provider</div>
+        <a-dropdown
+          :trigger="['click']"
+          placement="bottomLeft"
+          overlay-class-name="ai-provider-menu"
+        >
+          <button
+            type="button"
+            class="ai-picker"
+            :aria-label="`选择模型 Provider，当前为 ${activeStatus?.providerLabel || ''}`"
+          >
+            <span class="provider-mark">{{ activeStatus ? providerMark(activeStatus) : '?' }}</span>
+            <span class="ai-picker-copy">
+              <strong>{{ activeStatus?.providerLabel || '选择 Provider' }}</strong>
+              <small>{{ activeStatus?.modelName || '选择一个 Provider 管理 Key' }}</small>
+            </span>
+            <span
+              v-if="activeStatus"
+              class="ai-source-badge"
+              :class="`ai-source-badge--${sourceTone(activeStatus)}`"
+            >
+              {{ activeStatus.effectiveSourceLabel }}
+            </span>
+            <DownOutlined class="ai-picker-arrow" />
+          </button>
+          <template #overlay>
+            <a-menu
+              class="ai-provider-menu-list"
+              :selected-keys="[activeProvider]"
+              @click="onMenuClick"
+            >
+              <a-menu-item v-for="provider in providers" :key="provider.provider">
+                <div class="ai-menu-item">
+                  <span class="provider-mark provider-mark--small">{{
+                    providerMark(provider)
+                  }}</span>
+                  <span class="ai-menu-copy">
+                    <span class="ai-menu-title">
+                      {{ provider.providerLabel }}
+                      <span v-if="isSelected(provider.provider)" class="ai-menu-current">
+                        下次生成使用
+                      </span>
+                    </span>
+                    <span class="ai-menu-meta">
+                      {{ provider.modelName }} · {{ provider.effectiveSourceLabel }}
+                    </span>
+                  </span>
+                  <span
+                    class="ai-source-badge"
+                    :class="`ai-source-badge--${sourceTone(provider)}`"
+                  >
+                    {{ provider.effectiveSourceLabel }}
+                  </span>
+                  <CheckOutlined
+                    v-if="activeProvider === provider.provider"
+                    class="ai-menu-check"
+                  />
+                </div>
+              </a-menu-item>
+            </a-menu>
+          </template>
+        </a-dropdown>
+      </div>
       <div
-        v-for="provider in providers"
-        :key="provider.provider"
+        v-if="activeStatus"
+        :key="activeStatus.provider"
         class="ai-provider"
-        :class="{ 'ai-provider--selected': isSelected(provider.provider) }"
-        :aria-label="`${provider.providerLabel} 模型 Key`"
+        :class="{ 'ai-provider--selected': isSelected(activeStatus.provider) }"
+        :aria-label="`${activeStatus.providerLabel} 模型 Key`"
       >
         <div class="ai-provider__head">
-          <div>
-            <div class="ai-provider__title">
-              <strong>{{ provider.providerLabel }}</strong>
-              <a-tag v-if="isSelected(provider.provider)" color="purple">下次生成使用</a-tag>
-              <a-tag
-                :color="
-                  provider.effectiveSource === 'USER'
-                    ? 'green'
-                    : provider.effectiveSource === 'PLATFORM'
-                      ? 'blue'
-                      : 'default'
-                "
-              >
-                {{ provider.effectiveSourceLabel }}
-              </a-tag>
+          <div class="ai-provider__identity">
+            <span class="provider-mark">{{ providerMark(activeStatus) }}</span>
+            <div>
+              <div class="ai-provider__title">
+                <strong>{{ activeStatus.providerLabel }}</strong>
+                <a-tag v-if="isSelected(activeStatus.provider)" color="purple">
+                  下次生成使用
+                </a-tag>
+                <a-tag :color="activeStatus.effectiveSource === 'USER' ? 'green' : activeStatus.effectiveSource === 'PLATFORM' ? 'blue' : 'default'">
+                  {{ activeStatus.effectiveSourceLabel }}
+                </a-tag>
+              </div>
+              <p class="ai-provider__meta">
+                模型：{{ activeStatus.modelName }} · Provider：{{ activeStatus.provider }}
+              </p>
             </div>
-            <p class="ai-provider__meta">
-              模型：{{ provider.modelName }} · Provider：{{ provider.provider }}
-            </p>
           </div>
           <a-button
-            v-if="!isSelected(provider.provider)"
+            v-if="!isSelected(activeStatus.provider)"
             size="small"
-            :loading="busy[provider.provider] === 'select'"
-            :disabled="!canSelect(provider) || busy[provider.provider] !== ''"
-            @click="select(provider)"
+            :loading="busy[activeStatus.provider] === 'select'"
+            :disabled="!canSelect(activeStatus) || busy[activeStatus.provider] !== ''"
+            @click="select(activeStatus)"
           >
             设为当前
           </a-button>
@@ -258,30 +350,30 @@ onMounted(() => load())
         <div class="ai-provider__status">
           <span>
             我的 Key：
-            <strong v-if="provider.configured">
-              <code>{{ provider.apiKeyHint }}</code>
-              <a-tag :color="provider.enabled ? 'green' : 'default'">
-                {{ provider.enabled ? '已启用' : '已停用' }}
+            <strong v-if="activeStatus.configured">
+              <code>{{ activeStatus.apiKeyHint }}</code>
+              <a-tag :color="activeStatus.enabled ? 'green' : 'default'">
+                {{ activeStatus.enabled ? '已启用' : '已停用' }}
               </a-tag>
             </strong>
             <strong v-else>未保存</strong>
           </span>
-          <span v-if="provider.platformFallbackSupported">
-            平台 Key 兜底：{{ provider.platformFallbackEnabled ? '管理员已开启' : '管理员已关闭' }}
-            <template v-if="!provider.platformKeyConfigured">（平台 Key 未配置）</template>
+          <span v-if="activeStatus.platformFallbackSupported">
+            平台 Key 兜底：{{ activeStatus.platformFallbackEnabled ? '管理员已开启' : '管理员已关闭' }}
+            <template v-if="!activeStatus.platformKeyConfigured">（平台 Key 未配置）</template>
           </span>
           <span v-else>平台兜底：不适用（此 Provider 需使用个人 Key）</span>
         </div>
         <a-alert
-          v-if="provider.notice"
-          :message="provider.notice"
-          :type="provider.effectiveSource === 'ERROR' ? 'warning' : 'info'"
+          v-if="activeStatus.notice"
+          :message="activeStatus.notice"
+          :type="activeStatus.effectiveSource === 'ERROR' ? 'warning' : 'info'"
           show-icon
           class="ai-notice ai-notice--compact"
         />
         <a-alert
-          v-if="formErrors[provider.provider]"
-          :message="formErrors[provider.provider]"
+          v-if="formErrors[activeStatus.provider]"
+          :message="formErrors[activeStatus.provider]"
           type="error"
           show-icon
           role="alert"
@@ -289,76 +381,75 @@ onMounted(() => load())
         />
         <a-form layout="vertical" @submit.prevent>
           <a-form-item
-            :label="`新的 ${provider.providerLabel} API Key`"
+            :label="`新的 ${activeStatus.providerLabel} API Key`"
             extra="只填写 API Key，不要填写模型名或接口地址。保存后的查询接口只返回掩码；填写阶段可主动显示输入内容。"
           >
             <a-input-password
-              v-model:value="apiKeys[provider.provider]"
+              v-model:value="apiKeys[activeStatus.provider]"
               autocomplete="off"
-              :placeholder="`请输入 ${provider.providerLabel} API Key`"
-              :aria-label="`${provider.providerLabel} API Key`"
-              :disabled="inputDisabled(provider)"
+              :placeholder="`请输入 ${activeStatus.providerLabel} API Key`"
+              :aria-label="`${activeStatus.providerLabel} API Key`"
+              :disabled="inputDisabled(activeStatus)"
               :maxlength="512"
             />
           </a-form-item>
         </a-form>
         <div class="ai-actions">
           <a-button
-            :loading="busy[provider.provider] === 'test'"
+            :loading="busy[activeStatus.provider] === 'test'"
             :disabled="
-              busy[provider.provider] !== '' ||
-              (!(apiKeys[provider.provider] || '').trim() && !provider.configured)
+              busy[activeStatus.provider] !== '' ||
+              (!(apiKeys[activeStatus.provider] || '').trim() && !activeStatus.configured)
             "
-            @click="test(provider)"
+            @click="test(activeStatus)"
           >
             测试连接
           </a-button>
           <a-button
             type="primary"
-            :loading="busy[provider.provider] === 'save'"
+            :loading="busy[activeStatus.provider] === 'save'"
             :disabled="
-              busy[provider.provider] !== '' ||
-              !provider.byokEnabled ||
-              !(apiKeys[provider.provider] || '').trim()
+              busy[activeStatus.provider] !== '' ||
+              !activeStatus.byokEnabled ||
+              !(apiKeys[activeStatus.provider] || '').trim()
             "
-            @click="save(provider)"
+            @click="save(activeStatus)"
           >
             保存并启用 Key
           </a-button>
           <a-button
-            v-if="provider.configured"
+            v-if="activeStatus.configured"
             danger
-            :loading="busy[provider.provider] === 'delete'"
-            :disabled="busy[provider.provider] !== ''"
-            @click="remove(provider)"
+            :loading="busy[activeStatus.provider] === 'delete'"
+            :disabled="busy[activeStatus.provider] !== ''"
+            @click="remove(activeStatus)"
           >
             删除我的 Key
           </a-button>
         </div>
-        <div v-if="provider.configured" class="ai-enable-row">
+        <div v-if="activeStatus.configured" class="ai-enable-row">
           <a-switch
-            :checked="provider.enabled"
-            :loading="busy[provider.provider] === 'toggle'"
-            :disabled="!provider.byokEnabled || busy[provider.provider] !== ''"
-            :aria-label="`启用我的 ${provider.providerLabel} API Key`"
-            @change="toggle(provider, $event)"
+            :checked="activeStatus.enabled"
+            :loading="busy[activeStatus.provider] === 'toggle'"
+            :disabled="!activeStatus.byokEnabled || busy[activeStatus.provider] !== ''"
+            :aria-label="`启用我的 ${activeStatus.providerLabel} API Key`"
+            @change="toggle(activeStatus, $event)"
           />
-          <span>启用我的 {{ provider.providerLabel }} API Key</span>
+          <span>启用我的 {{ activeStatus.providerLabel }} API Key</span>
         </div>
       </div>
     </a-spin>
-    <a-alert
-      message="测试连接只发送一次最小模型请求，可能消耗少量模型额度；它不能证明流式输出、工具调用和 Vue 工程生成一定兼容，这些能力仍由生成链路回归验证。"
-      type="info"
-      show-icon
-      class="ai-notice"
-    />
-    <a-alert
-      message="使用自己的 Key 时，鉴权失败、余额不足或限流会直接提示，不会自动切换到其它 Provider 或平台 Key。平台兜底按 Provider 使用各自配置的平台 Key。"
-      type="info"
-      show-icon
-      class="ai-notice"
-    />
+    <details class="ai-help">
+      <summary>使用说明</summary>
+      <p>
+        测试连接只发送一次最小模型请求，可能消耗少量模型额度；它不能证明流式输出、工具调用和 Vue
+        工程生成一定兼容，这些能力仍由生成链路回归验证。
+      </p>
+      <p>
+        使用自己的 Key 时，鉴权失败、余额不足或限流会直接提示，不会自动切换到其它 Provider 或平台
+        Key。平台兜底按 Provider 使用各自配置的平台 Key。
+      </p>
+    </details>
   </section>
 </template>
 
@@ -453,6 +544,260 @@ onMounted(() => load())
   }
   .ai-provider__head {
     flex-direction: column;
+  }
+}
+
+/* Compact provider picker: one visible configuration panel, other providers in a list. */
+.ai-settings-card {
+  background: linear-gradient(180deg, #fff 0%, #fdfcff 100%);
+}
+.ai-settings-card .card-description {
+  max-width: 680px;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+.ai-current {
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 12px;
+  margin-bottom: 16px;
+  background: #f7f9ff;
+  border-color: #e7edff;
+  border-radius: 999px;
+  font-size: 12px;
+}
+.ai-provider-picker {
+  margin-bottom: 14px;
+}
+.ai-picker-label {
+  margin: 0 0 7px 2px;
+  color: #89869a;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.ai-picker {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  color: #252436;
+  text-align: left;
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid #e6e2f0;
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgb(37 36 54 / 4%);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.ai-picker:hover {
+  border-color: #bfb0ef;
+  box-shadow: 0 8px 24px rgb(102 84 217 / 10%);
+}
+.ai-picker:focus-visible {
+  outline: 2px solid #8c7be6;
+  outline-offset: 2px;
+}
+.provider-mark {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  color: #6553c8;
+  font-size: 15px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #f0edff 0%, #e7f4ff 100%);
+  border-radius: 11px;
+}
+.provider-mark--small {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.ai-picker-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+.ai-picker-copy strong {
+  overflow: hidden;
+  color: #252436;
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-picker-copy small {
+  overflow: hidden;
+  color: #858294;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-picker-arrow {
+  flex: 0 0 auto;
+  color: #8a879c;
+  font-size: 11px;
+}
+.ai-source-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 3px 8px;
+  color: #777486;
+  font-size: 11px;
+  line-height: 1.4;
+  background: #f3f2f7;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.ai-source-badge--user {
+  color: #27805a;
+  background: #eaf8f0;
+}
+.ai-source-badge--platform {
+  color: #3f64b8;
+  background: #eaf1ff;
+}
+.ai-source-badge--error {
+  color: #a55a16;
+  background: #fff3df;
+}
+.ai-provider {
+  padding: 18px;
+  margin-bottom: 0;
+  background: #fff;
+  border-color: #e9e6f2;
+  border-radius: 18px;
+  box-shadow: 0 10px 28px rgb(37 36 54 / 4%);
+}
+.ai-provider--selected {
+  border-color: #c9bcf1;
+  box-shadow: 0 0 0 2px rgb(102 84 217 / 6%), 0 10px 28px rgb(37 36 54 / 4%);
+}
+.ai-provider__identity {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 11px;
+}
+.ai-provider__head {
+  align-items: center;
+}
+.ai-provider__title strong {
+  font-size: 15px;
+}
+.ai-provider__meta {
+  margin-top: 4px;
+  font-size: 11px;
+}
+.ai-provider__status {
+  gap: 7px 22px;
+  padding: 11px 12px;
+  margin: 0 0 13px;
+  background: #faf9fd;
+  border: 1px solid #f1eef8;
+  border-radius: 11px;
+  font-size: 12px;
+}
+.ai-provider :deep(.ant-form-item) {
+  margin-bottom: 14px;
+}
+.ai-provider :deep(.ant-form-item-extra) {
+  font-size: 12px;
+  line-height: 1.65;
+}
+.ai-help {
+  margin-top: 16px;
+  padding: 11px 13px;
+  color: #7d7a8c;
+  font-size: 12px;
+  line-height: 1.75;
+  background: #fbfaff;
+  border: 1px solid #f0edf8;
+  border-radius: 11px;
+}
+.ai-help summary {
+  cursor: pointer;
+  color: #625a84;
+  font-weight: 550;
+}
+.ai-help p {
+  margin: 8px 0 0;
+}
+:global(.ai-provider-menu .ant-dropdown-menu) {
+  min-width: 330px;
+  padding: 7px;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 16px 40px rgb(37 36 54 / 14%);
+}
+:global(.ai-provider-menu .ant-dropdown-menu-item) {
+  padding: 7px 8px;
+  border-radius: 11px;
+}
+:global(.ai-provider-menu .ant-dropdown-menu-item-selected) {
+  background: #f5f2ff;
+}
+.ai-menu-item {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+}
+.ai-menu-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+.ai-menu-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: #252436;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ai-menu-meta {
+  overflow: hidden;
+  color: #8a879c;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-menu-current {
+  padding: 1px 6px;
+  color: #6b55c9;
+  font-size: 10px;
+  font-weight: 500;
+  background: #efeaff;
+  border-radius: 999px;
+}
+.ai-menu-check {
+  flex: 0 0 auto;
+  color: #6f5bcf;
+  font-size: 12px;
+}
+@media (max-width: 620px) {
+  .ai-picker {
+    gap: 8px;
+  }
+  .ai-source-badge {
+    display: none;
+  }
+  :global(.ai-provider-menu .ant-dropdown-menu) {
+    min-width: 280px;
   }
 }
 </style>
