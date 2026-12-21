@@ -317,6 +317,23 @@ onMounted(() => {
             </div>
           </div>
 
+
+
+        </div>
+
+        <div class="hero__visual">
+          <HeroArtifact />
+          <div class="hero__proof">
+            <span><b>01</b> 描述需求</span>
+            <i />
+            <span><b>02</b> 生成第一版</span>
+            <i />
+            <span><b>03</b> 发布上线</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero_scenarios">
           <div class="scenario-grid" aria-label="创作场景">
             <button
               v-for="item in quickPrompts"
@@ -333,19 +350,6 @@ onMounted(() => {
               <ArrowRightOutlined class="scenario-card__arrow" />
             </button>
           </div>
-
-        </div>
-
-        <div class="hero__visual">
-          <HeroArtifact />
-          <div class="hero__proof">
-            <span><b>01</b> 描述需求</span>
-            <i />
-            <span><b>02</b> 生成第一版</span>
-            <i />
-            <span><b>03</b> 发布上线</span>
-          </div>
-        </div>
       </div>
 
       <div v-if="featuredPreview.length" class="hero__featured">
@@ -602,6 +606,7 @@ onMounted(() => {
   width: 100%;
   min-width: 0;
   max-width: 720px;
+  margin-top: auto;
   padding: 15px 16px 13px;
   background: var(--forge-card);
   border: 1px solid #bdb1a1;
@@ -752,8 +757,16 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 6px;
   max-width: 720px;
-  padding-top: 14px;
-  margin-top: auto;
+  padding-top: 0;
+  margin-top: 0;
+}
+
+.hero_scenarios {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1360px;
+  margin: 16px auto 0;
 }
 
 .scenario-card {
