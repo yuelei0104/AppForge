@@ -688,7 +688,7 @@ onMounted(() => load())
 }
 .ai-source-badge--error {
   color: #a55a16;
-  background: var(--bg-surface)3df;
+  background: var(--bg-hover);
 }
 .ai-provider {
   padding: 18px;

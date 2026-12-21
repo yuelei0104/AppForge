@@ -78,7 +78,13 @@ async function submitPassword() {
     <div class="settings-layout">
       <aside class="settings-side">
         <div class="account-side-card">
-          <span class="account-avatar">{{ userInitial }}</span>
+          <a-avatar
+            :src="store.loginUser.userAvatar || undefined"
+            :size="42"
+            :alt="store.loginUser.userName"
+            class="account-avatar"
+            >{{ userInitial }}</a-avatar
+          >
           <div class="account-side-copy">
             <strong>{{ store.loginUser.userName || '未登录' }}</strong>
             <span>{{ store.loginUser.userAccount }}</span>
@@ -278,16 +284,11 @@ h1 {
   border-bottom: 1px solid var(--border-subtle);
 }
 .account-avatar {
-  display: inline-grid;
   flex: 0 0 auto;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  color: var(--bg-surface)9f2;
+  color: var(--text-primary);
   font-size: 16px;
   font-weight: 700;
-  background: var(--action-primary-bg);
-  border-radius: 13px;
+  background: var(--bg-subtle);
 }
 .account-side-copy {
   display: flex;

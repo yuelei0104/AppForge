@@ -53,7 +53,6 @@ import {
   StopOutlined,
   InfoCircleOutlined,
   LinkOutlined,
-  UserOutlined,
 } from '@ant-design/icons-vue'
 import aiAvatarUrl from '@/assets/aiAvatar.svg'
 import MarkdownContent from '@/components/MarkdownContent.vue'
@@ -519,6 +518,10 @@ const isOwner = computed(
     loginUserStore.loginUser.id != null &&
     String(app.value.userId) === String(loginUserStore.loginUser.id),
 )
+const chatUserInitial = computed(() => {
+  const name = isOwner.value ? loginUserStore.loginUser.userName : app.value?.user?.userName
+  return (name || app.value?.user?.userAccount || '用').trim().slice(0, 1).toUpperCase()
+})
 const readOnlyHint = computed(() =>
   app.value && !isOwner.value ? '无法在别人的作品下对话哦～' : undefined,
 )
@@ -1506,7 +1509,7 @@ onBeforeUnmount(() => {
               <template
                 v-if="!app?.user?.userAvatar && !(isOwner && loginUserStore.loginUser.userAvatar)"
               >
-                <UserOutlined />
+                {{ chatUserInitial }}
               </template>
             </a-avatar>
             <a-avatar
@@ -2006,6 +2009,10 @@ onBeforeUnmount(() => {
 
 .chat-message__avatar {
   flex: none;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 650;
+  background: var(--bg-subtle);
 }
 
 .chat-message__body {
