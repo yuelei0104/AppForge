@@ -228,14 +228,14 @@ async function submitPassword() {
   padding: 30px 24px 72px;
 }
 .back-link {
-  color: var(--forge-muted, #737386);
+  color: var(--forge-muted, var(--text-secondary));
   font-size: 13px;
 }
 .settings-heading {
   margin: 28px 0 26px;
 }
 .eyebrow {
-  color: var(--forge-accent, #6654d9);
+  color: var(--forge-accent, var(--accent-brand));
   font-size: 11px;
   letter-spacing: 2px;
 }
@@ -247,7 +247,7 @@ h1 {
 .settings-heading p,
 .card-description,
 .password-hint {
-  color: var(--forge-muted, #737386);
+  color: var(--forge-muted, var(--text-secondary));
   line-height: 1.8;
 }
 .settings-layout {
@@ -255,10 +255,10 @@ h1 {
   grid-template-columns: 236px minmax(0, 1fr);
   align-items: stretch;
   overflow: hidden;
-  background: #fffdf9;
-  border: 1px solid #e8dfd1;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
   border-radius: 22px;
-  box-shadow: 0 12px 36px #4a35200b;
+  box-shadow: var(--shadow-card);
 }
 .settings-side {
   display: flex;
@@ -266,8 +266,8 @@ h1 {
   min-height: 620px;
   flex-direction: column;
   padding: 22px 14px 20px;
-  background: #f8f1e8;
-  border-right: 1px solid #e8dfd1;
+  background: var(--bg-subtle);
+  border-right: 1px solid var(--border-subtle);
 }
 .account-side-card {
   display: flex;
@@ -275,7 +275,7 @@ h1 {
   align-items: center;
   gap: 11px;
   padding: 0 4px 17px;
-  border-bottom: 1px solid #e8dfd1;
+  border-bottom: 1px solid var(--border-subtle);
 }
 .account-avatar {
   display: inline-grid;
@@ -283,10 +283,10 @@ h1 {
   width: 42px;
   height: 42px;
   place-items: center;
-  color: #fff9f2;
+  color: var(--bg-surface)9f2;
   font-size: 16px;
   font-weight: 700;
-  background: #292329;
+  background: var(--action-primary-bg);
   border-radius: 13px;
 }
 .account-side-copy {
@@ -297,14 +297,14 @@ h1 {
 }
 .account-side-copy strong {
   overflow: hidden;
-  color: #221f24;
+  color: var(--text-primary);
   font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .account-side-copy span {
   overflow: hidden;
-  color: #81786c;
+  color: var(--text-muted);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -322,7 +322,7 @@ h1 {
   align-items: center;
   gap: 10px;
   padding: 10px 11px;
-  color: #5c554d;
+  color: var(--text-secondary);
   text-align: left;
   cursor: pointer;
   background: transparent;
@@ -333,19 +333,19 @@ h1 {
     background 0.16s ease;
 }
 .settings-nav button:hover {
-  color: #1e1a20;
-  background: #f8f3ea;
+  color: var(--text-primary);
+  background: var(--bg-hover);
 }
 .settings-nav button:focus-visible {
   outline: 2px solid #b84222;
   outline-offset: 1px;
 }
 .settings-nav button.is-active {
-  color: #241f29;
-  background: #fffdf9;
+  color: var(--text-primary);
+  background: var(--bg-surface);
   box-shadow:
-    inset 3px 0 0 #d5522e,
-    0 4px 12px #4a35200a;
+    inset 3px 0 0 var(--accent-brand),
+    var(--shadow-card);
 }
 .settings-nav button > :deep(.anticon) {
   flex: 0 0 auto;
@@ -362,20 +362,20 @@ h1 {
   font-weight: 600;
 }
 .settings-nav button small {
-  color: #978d80;
+  color: var(--text-muted);
   font-size: 10px;
 }
 .settings-side-note {
   margin: auto 7px 0;
   padding-top: 20px;
-  color: #9b9284;
+  color: var(--text-muted);
   font-size: 11px;
   line-height: 1.6;
 }
 .settings-main {
   min-width: 0;
   min-height: 620px;
-  background: #fffdf9;
+  background: var(--bg-surface);
 }
 .settings-main > .settings-card {
   min-height: 620px;
@@ -388,16 +388,16 @@ h1 {
 .settings-card {
   min-width: 0;
   padding: 26px 28px;
-  border: 1px solid #e8dfd1;
+  border: 1px solid var(--border-subtle);
   border-radius: 20px;
-  background: #fffdf9;
-  box-shadow: 0 10px 30px #4a35200a;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
 }
 .card-heading {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--forge-accent, #6654d9);
+  color: var(--forge-accent, var(--accent-brand));
 }
 .card-heading > :deep(.anticon) {
   display: inline-grid;
@@ -405,13 +405,13 @@ h1 {
   height: 30px;
   place-items: center;
   font-size: 15px;
-  background: #faf0e9;
+  background: var(--accent-brand-soft);
   border-radius: 9px;
 }
 h2 {
   margin: 0;
   font-size: 20px;
-  color: #252436;
+  color: var(--text-primary);
 }
 .card-description {
   font-size: 13px;
@@ -445,7 +445,7 @@ h2 {
     min-height: 0;
     padding: 12px;
     border-right: 0;
-    border-bottom: 1px solid #e8dfd1;
+    border-bottom: 1px solid var(--border-subtle);
   }
   .account-side-card,
   .settings-side-note {
@@ -462,7 +462,7 @@ h2 {
     padding: 9px 11px;
   }
   .settings-nav button.is-active {
-    box-shadow: inset 0 -3px 0 #d5522e;
+    box-shadow: inset 0 -3px 0 var(--accent-brand);
   }
   .settings-nav button small {
     display: none;

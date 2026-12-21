@@ -461,7 +461,7 @@ onMounted(() => load())
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--forge-accent, #6654d9);
+  color: var(--forge-accent, var(--accent-brand));
 }
 .ai-settings-card .card-heading > :deep(.anticon) {
   display: inline-grid;
@@ -469,12 +469,12 @@ onMounted(() => load())
   height: 30px;
   place-items: center;
   font-size: 15px;
-  background: #faf0e9;
+  background: var(--accent-brand-soft);
   border-radius: 9px;
 }
 .ai-settings-card h2 {
   margin: 0;
-  color: #221f24;
+  color: var(--text-primary);
   font-size: 20px;
 }
 .ai-current {
@@ -484,20 +484,20 @@ onMounted(() => load())
   gap: 8px;
   padding: 12px 14px;
   margin: 0 0 14px;
-  color: #4d4a60;
+  color: var(--text-secondary);
   font-size: 13px;
-  background: #faf9fd;
-  border: 1px solid #eeeaf7;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
 }
 .ai-current strong {
-  color: #252436;
+  color: var(--text-primary);
 }
 .ai-provider {
   padding: 18px;
   margin-bottom: 14px;
-  background: #fff;
-  border: 1px solid #e9e6f2;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 14px;
 }
 .ai-provider--selected {
@@ -517,12 +517,12 @@ onMounted(() => load())
   gap: 8px;
 }
 .ai-provider__title strong {
-  color: #252436;
+  color: var(--text-primary);
   font-size: 16px;
 }
 .ai-provider__meta {
   margin: 6px 0 0;
-  color: #737386;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 .ai-provider__status {
@@ -530,7 +530,7 @@ onMounted(() => load())
   flex-wrap: wrap;
   gap: 10px 24px;
   padding: 12px 0;
-  color: #4d4a60;
+  color: var(--text-secondary);
   font-size: 13px;
 }
 .ai-provider__status code {
@@ -555,7 +555,7 @@ onMounted(() => load())
   align-items: center;
   gap: 8px;
   margin-top: 4px;
-  color: var(--forge-muted, #737386);
+  color: var(--forge-muted, var(--text-secondary));
   font-size: 13px;
 }
 @media (max-width: 620px) {
@@ -569,7 +569,7 @@ onMounted(() => load())
 
 /* Compact provider picker: one visible configuration panel, other providers in a list. */
 .ai-settings-card {
-  background: linear-gradient(180deg, #fffdf9 0%, #fefbf5 100%);
+  background: linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-surface) 100%);
 }
 .ai-settings-card .card-description {
   max-width: 680px;
@@ -581,7 +581,7 @@ onMounted(() => load())
   max-width: 100%;
   padding: 8px 12px;
   margin-bottom: 16px;
-  background: #f7f9ff;
+  background: var(--bg-hover);
   border-color: #e7edff;
   border-radius: 999px;
   font-size: 12px;
@@ -591,7 +591,7 @@ onMounted(() => load())
 }
 .ai-picker-label {
   margin: 0 0 7px 2px;
-  color: #89869a;
+  color: var(--text-muted);
   font-size: 11px;
   letter-spacing: 0.08em;
 }
@@ -602,23 +602,23 @@ onMounted(() => load())
   align-items: center;
   gap: 11px;
   padding: 10px 12px;
-  color: #252436;
+  color: var(--text-primary);
   text-align: left;
   cursor: pointer;
-  background: #fff;
-  border: 1px solid #e6e2f0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 16px;
-  box-shadow: 0 6px 18px rgb(37 36 54 / 4%);
+  box-shadow: var(--shadow-card);
   transition:
     border-color 0.18s ease,
     box-shadow 0.18s ease;
 }
 .ai-picker:hover {
-  border-color: #bfb0ef;
-  box-shadow: 0 8px 24px rgb(102 84 217 / 10%);
+  border-color: var(--border-strong);
+  box-shadow: 0 8px 24px rgb(24 24 27 / 8%);
 }
 .ai-picker:focus-visible {
-  outline: 2px solid #8c7be6;
+  outline: 2px solid var(--accent-brand);
   outline-offset: 2px;
 }
 .provider-mark {
@@ -627,10 +627,10 @@ onMounted(() => load())
   width: 36px;
   height: 36px;
   place-items: center;
-  color: #6553c8;
+  color: var(--accent-brand);
   font-size: 15px;
   font-weight: 700;
-  background: linear-gradient(135deg, #f0edff 0%, #e7f4ff 100%);
+  background: linear-gradient(135deg, var(--accent-brand-soft) 0%, var(--bg-hover) 100%);
   border-radius: 11px;
 }
 .provider-mark--small {
@@ -648,7 +648,7 @@ onMounted(() => load())
 }
 .ai-picker-copy strong {
   overflow: hidden;
-  color: #252436;
+  color: var(--text-primary);
   font-size: 14px;
   font-weight: 650;
   text-overflow: ellipsis;
@@ -656,14 +656,14 @@ onMounted(() => load())
 }
 .ai-picker-copy small {
   overflow: hidden;
-  color: #858294;
+  color: var(--text-muted);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .ai-picker-arrow {
   flex: 0 0 auto;
-  color: #8a879c;
+  color: var(--text-muted);
   font-size: 11px;
 }
 .ai-source-badge {
@@ -688,19 +688,19 @@ onMounted(() => load())
 }
 .ai-source-badge--error {
   color: #a55a16;
-  background: #fff3df;
+  background: var(--bg-surface)3df;
 }
 .ai-provider {
   padding: 18px;
   margin-bottom: 0;
-  background: #fff;
-  border-color: #e9e6f2;
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
   border-radius: 18px;
-  box-shadow: 0 10px 28px rgb(37 36 54 / 4%);
+  box-shadow: var(--shadow-card);
 }
 .ai-provider--selected {
-  border-color: #c9bcf1;
-  box-shadow: 0 0 0 2px rgb(102 84 217 / 6%), 0 10px 28px rgb(37 36 54 / 4%);
+  border-color: rgb(217 93 57 / 35%);
+  box-shadow: 0 0 0 2px rgb(102 84 217 / 6%), var(--shadow-card);
 }
 .ai-provider__identity {
   display: flex;
@@ -722,8 +722,8 @@ onMounted(() => load())
   gap: 7px 22px;
   padding: 11px 12px;
   margin: 0 0 13px;
-  background: #faf9fd;
-  border: 1px solid #f1eef8;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
   border-radius: 11px;
   font-size: 12px;
 }
@@ -737,16 +737,16 @@ onMounted(() => load())
 .ai-help {
   margin-top: 16px;
   padding: 11px 13px;
-  color: #7d7a8c;
+  color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.75;
-  background: #fbfaff;
-  border: 1px solid #f0edf8;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
   border-radius: 11px;
 }
 .ai-help summary {
   cursor: pointer;
-  color: #625a84;
+  color: var(--text-secondary);
   font-weight: 550;
 }
 .ai-help p {
@@ -755,9 +755,9 @@ onMounted(() => load())
 :global(.ai-provider-menu .ant-dropdown-menu) {
   min-width: 330px;
   padding: 7px;
-  background: #fff;
+  background: var(--bg-surface);
   border-radius: 16px;
-  box-shadow: 0 16px 40px rgb(37 36 54 / 14%);
+  box-shadow: 0 16px 40px rgb(24 24 27 / 12%);
 }
 :global(.ai-provider-menu .ant-dropdown-menu-item) {
   padding: 7px 8px;
@@ -785,13 +785,13 @@ onMounted(() => load())
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  color: #252436;
+  color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
 }
 .ai-menu-meta {
   overflow: hidden;
-  color: #8a879c;
+  color: var(--text-muted);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -801,12 +801,12 @@ onMounted(() => load())
   color: #6b55c9;
   font-size: 10px;
   font-weight: 500;
-  background: #efeaff;
+  background: var(--accent-brand-soft);
   border-radius: 999px;
 }
 .ai-menu-check {
   flex: 0 0 auto;
-  color: #6f5bcf;
+  color: var(--accent-brand);
   font-size: 12px;
 }
 @media (max-width: 620px) {
