@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { UserOutlined, LockOutlined } from '@ant-design/icons-vue'
+import { KeyOutlined, LockOutlined, UserOutlined } from '@ant-design/icons-vue'
 import { useLoginUserStore } from '@/stores/loginUser'
 import { useAccountSettings } from '@/composables/useAccountSettings'
 import UserAiSettingsCard from '@/components/UserAiSettingsCard.vue'
@@ -10,12 +10,16 @@ import UserAiSettingsCard from '@/components/UserAiSettingsCard.vue'
 const router = useRouter()
 const store = useLoginUserStore()
 const { saveNickname, changePassword } = useAccountSettings()
+const activeSection = ref<'profile' | 'password' | 'ai'>('profile')
 const nickname = ref('')
 const savingProfile = ref(false)
 const savingPassword = ref(false)
 const profileError = ref('')
 const passwordError = ref('')
 const passwords = reactive({ oldPassword: '', newPassword: '', checkPassword: '' })
+const userInitial = computed(() =>
+  (store.loginUser.userName || store.loginUser.userAccount || 'A').trim().slice(0, 1).toUpperCase(),
+)
 watch(
   () => store.loginUser.userName,
   (value) => {
@@ -27,6 +31,10 @@ function clearPasswords() {
   passwords.oldPassword = ''
   passwords.newPassword = ''
   passwords.checkPassword = ''
+}
+function selectSection(section: 'profile' | 'password' | 'ai') {
+  if (activeSection.value === 'password' && section !== 'password') clearPasswords()
+  activeSection.value = section
 }
 onBeforeUnmount(clearPasswords)
 async function submitProfile() {
@@ -67,8 +75,52 @@ async function submitPassword() {
       <h1>个人设置</h1>
       <p>用昵称介绍自己，让每一次创作都有你的名字。</p>
     </header>
-    <div class="settings-grid">
-      <section class="settings-card" aria-labelledby="profile-title">
+    <div class="settings-layout">
+      <aside class="settings-side">
+        <div class="account-side-card">
+          <span class="account-avatar">{{ userInitial }}</span>
+          <div class="account-side-copy">
+            <strong>{{ store.loginUser.userName || '未登录' }}</strong>
+            <span>{{ store.loginUser.userAccount }}</span>
+          </div>
+        </div>
+        <nav class="settings-nav" aria-label="设置导航">
+          <button
+            type="button"
+            :class="{ 'is-active': activeSection === 'profile' }"
+            :aria-current="activeSection === 'profile' ? 'page' : undefined"
+            @click="selectSection('profile')"
+          >
+            <UserOutlined />
+            <span><strong>个人资料</strong><small>昵称与账号信息</small></span>
+          </button>
+          <button
+            type="button"
+            :class="{ 'is-active': activeSection === 'password' }"
+            :aria-current="activeSection === 'password' ? 'page' : undefined"
+            @click="selectSection('password')"
+          >
+            <LockOutlined />
+            <span><strong>修改密码</strong><small>登录安全</small></span>
+          </button>
+          <button
+            type="button"
+            :class="{ 'is-active': activeSection === 'ai' }"
+            :aria-current="activeSection === 'ai' ? 'page' : undefined"
+            @click="selectSection('ai')"
+          >
+            <KeyOutlined />
+            <span><strong>模型 API Key</strong><small>Provider 与凭据</small></span>
+          </button>
+        </nav>
+        <p class="settings-side-note">账号与模型凭据只对你可见。</p>
+      </aside>
+      <div class="settings-main">
+      <section
+        v-show="activeSection === 'profile'"
+        class="settings-card"
+        aria-labelledby="profile-title"
+      >
         <div class="card-heading">
           <UserOutlined />
           <h2 id="profile-title">个人资料</h2>
@@ -107,7 +159,11 @@ async function submitPassword() {
           >
         </a-form>
       </section>
-      <section class="settings-card" aria-labelledby="password-title">
+      <section
+        v-show="activeSection === 'password'"
+        class="settings-card"
+        aria-labelledby="password-title"
+      >
         <div class="card-heading">
           <LockOutlined />
           <h2 id="password-title">修改密码</h2>
@@ -159,23 +215,24 @@ async function submitPassword() {
           </p>
         </a-form>
       </section>
-      <UserAiSettingsCard />
+      <UserAiSettingsCard v-show="activeSection === 'ai'" />
+      </div>
     </div>
   </main>
 </template>
 
 <style scoped>
 .account-settings {
-  max-width: 1000px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 36px 24px 72px;
+  padding: 30px 24px 72px;
 }
 .back-link {
   color: var(--forge-muted, #737386);
   font-size: 13px;
 }
 .settings-heading {
-  margin: 32px 0;
+  margin: 28px 0 26px;
 }
 .eyebrow {
   color: var(--forge-accent, #6654d9);
@@ -193,25 +250,152 @@ h1 {
   color: var(--forge-muted, #737386);
   line-height: 1.8;
 }
-.settings-grid {
+.settings-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 236px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
+.settings-side {
+  position: sticky;
+  top: 100px;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+.account-side-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  padding: 16px;
+  background: linear-gradient(145deg, #fffdf9, #f8f1e7);
+  border: 1px solid #e8dfd1;
+  border-radius: 18px;
+  box-shadow: 0 8px 24px #4a35200a;
+}
+.account-avatar {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  color: #fff9f2;
+  font-size: 16px;
+  font-weight: 700;
+  background: #292329;
+  border-radius: 13px;
+}
+.account-side-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+.account-side-copy strong {
+  overflow: hidden;
+  color: #221f24;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-side-copy span {
+  overflow: hidden;
+  color: #81786c;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: #fffdf9;
+  border: 1px solid #e8dfd1;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px #4a352007;
+}
+.settings-nav button {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  color: #5c554d;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 11px;
+  transition:
+    color 0.16s ease,
+    background 0.16s ease;
+}
+.settings-nav button:hover {
+  color: #1e1a20;
+  background: #f8f3ea;
+}
+.settings-nav button:focus-visible {
+  outline: 2px solid #b84222;
+  outline-offset: 1px;
+}
+.settings-nav button.is-active {
+  color: #241f29;
+  background: #f4ede2;
+  box-shadow: inset 3px 0 0 #d5522e;
+}
+.settings-nav button > :deep(.anticon) {
+  flex: 0 0 auto;
+  font-size: 16px;
+}
+.settings-nav button > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-nav button strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.settings-nav button small {
+  color: #978d80;
+  font-size: 10px;
+}
+.settings-side-note {
+  margin: 2px 7px 0;
+  color: #9b9284;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.settings-main {
+  min-width: 0;
+}
 .settings-card {
   min-width: 0;
-  padding: 28px;
-  border: 1px solid #eae8f2;
+  padding: 26px 28px;
+  border: 1px solid #e8dfd1;
   border-radius: 20px;
-  background: white;
-  box-shadow: 0 8px 32px #35266c05;
+  background: #fffdf9;
+  box-shadow: 0 10px 30px #4a35200a;
 }
 .card-heading {
   display: flex;
   align-items: center;
   gap: 10px;
   color: var(--forge-accent, #6654d9);
+}
+.card-heading > :deep(.anticon) {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  font-size: 15px;
+  background: #faf0e9;
+  border-radius: 9px;
 }
 h2 {
   margin: 0;
@@ -220,8 +404,7 @@ h2 {
 }
 .card-description {
   font-size: 13px;
-  min-height: 46px;
-  margin: 14px 0 22px;
+  margin: 12px 0 20px;
 }
 .settings-card :deep(.ant-input),
 .settings-card :deep(.ant-input-affix-wrapper) {
@@ -243,9 +426,33 @@ h2 {
   .account-settings {
     padding: 24px 16px 48px;
   }
-  .settings-grid {
+  .settings-layout {
     grid-template-columns: 1fr;
-    gap: 18px;
+    gap: 16px;
+  }
+  .settings-side {
+    position: static;
+    gap: 0;
+  }
+  .account-side-card,
+  .settings-side-note {
+    display: none;
+  }
+  .settings-nav {
+    flex-direction: row;
+    padding: 5px;
+    overflow-x: auto;
+  }
+  .settings-nav button {
+    flex: 0 0 auto;
+    width: auto;
+    padding: 9px 11px;
+  }
+  .settings-nav button.is-active {
+    box-shadow: inset 0 -3px 0 #d5522e;
+  }
+  .settings-nav button small {
+    display: none;
   }
   .settings-card {
     padding: 22px;

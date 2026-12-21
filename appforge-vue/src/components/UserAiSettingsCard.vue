@@ -457,6 +457,26 @@ onMounted(() => load())
 .ai-settings-card {
   grid-column: 1 / -1;
 }
+.ai-settings-card .card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--forge-accent, #6654d9);
+}
+.ai-settings-card .card-heading > :deep(.anticon) {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  font-size: 15px;
+  background: #faf0e9;
+  border-radius: 9px;
+}
+.ai-settings-card h2 {
+  margin: 0;
+  color: #221f24;
+  font-size: 20px;
+}
 .ai-current {
   display: flex;
   flex-wrap: wrap;
@@ -549,7 +569,7 @@ onMounted(() => load())
 
 /* Compact provider picker: one visible configuration panel, other providers in a list. */
 .ai-settings-card {
-  background: linear-gradient(180deg, #fff 0%, #fdfcff 100%);
+  background: linear-gradient(180deg, #fffdf9 0%, #fefbf5 100%);
 }
 .ai-settings-card .card-description {
   max-width: 680px;
