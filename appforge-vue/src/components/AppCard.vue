@@ -35,11 +35,15 @@ watch(
 )
 
 const appName = computed(() => props.app.appName || '未命名应用')
-const initial = computed(() => appName.value.slice(0, 1).toUpperCase())
 const typeLabel = computed(() => {
   if (props.app.codeGenType === 'vue_project') return '多页应用'
   if (props.app.codeGenType === 'multi_file') return '轻量网站'
   return '单页站点'
+})
+const typeMark = computed(() => {
+  if (props.app.codeGenType === 'vue_project') return 'Vue'
+  if (props.app.codeGenType === 'multi_file') return 'Web'
+  return 'HTML'
 })
 const statusLabel = computed(() => {
   if (
@@ -86,15 +90,10 @@ function handleEdit(event: MouseEvent) {
           class="app-card__placeholder"
           :class="`app-card__placeholder--${app.codeGenType || 'html'}`"
         >
-          <div class="app-card__placeholder-chrome">
-            <i /><i /><i /><span>{{ typeLabel }}</span>
-          </div>
-          <div class="app-card__placeholder-canvas">
-            <span class="app-card__placeholder-kicker">{{ initial }} / {{ typeLabel }}</span>
-            <strong>{{ appName }}</strong>
-            <span class="app-card__placeholder-line" />
-            <span class="app-card__placeholder-line app-card__placeholder-line--short" />
-            <span class="app-card__placeholder-cta">第一版 · 可编辑</span>
+          <div class="app-card__placeholder-grid" aria-hidden="true" />
+          <div class="app-card__placeholder-content">
+            <span class="app-card__placeholder-icon">{{ typeMark }}</span>
+            <span class="app-card__placeholder-type">{{ typeLabel }}</span>
           </div>
           <span v-if="app.coverEnabled && coverPending(app.coverStatus)" class="app-card__placeholder-note"
             >正在准备封面</span
@@ -172,8 +171,9 @@ function handleEdit(event: MouseEvent) {
   min-width: 0;
   overflow: hidden;
   background: var(--forge-card);
-  border: 1px solid #d8ccbb;
-  border-radius: 9px;
+  border: 1px solid var(--forge-line);
+  border-radius: 16px;
+  box-shadow: var(--forge-shadow-sm);
   transition:
     border-color 0.2s,
     box-shadow 0.2s,
@@ -181,17 +181,17 @@ function handleEdit(event: MouseEvent) {
 }
 
 .app-card:hover {
-  border-color: #b8a891;
-  box-shadow: 0 18px 40px rgb(66 48 29 / 10%);
-  transform: translateY(-3px);
+  border-color: var(--border-strong);
+  box-shadow: var(--forge-shadow-lg);
+  transform: translateY(-2px);
 }
 
 .app-card__cover {
   position: relative;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 10;
   overflow: hidden;
-  background: #e7ded1;
-  border-bottom: 1px solid #e3d8c8;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--forge-line);
 }
 
 .app-card__cover-link {
@@ -218,42 +218,52 @@ function handleEdit(event: MouseEvent) {
 .app-card__placeholder {
   position: relative;
   display: flex;
+  align-items: center;
+  justify-content: center;
   height: 100%;
-  flex-direction: column;
-  padding: 12px;
+  padding: 16px;
   overflow: hidden;
-  background: #eae1d4;
+  background: var(--bg-subtle);
 }
-
-.app-card__placeholder::after {
+.app-card__placeholder-grid {
   position: absolute;
-  right: -24px;
-  bottom: -34px;
-  width: 110px;
-  height: 110px;
-  content: '';
-  background: rgb(242 91 53 / 16%);
-  border-radius: 50%;
+  inset: 0;
+  background-image: radial-gradient(rgb(24 24 27 / 13%) 1px, transparent 1px);
+  background-size: 13px 13px;
+  mask-image: linear-gradient(135deg, black, transparent 85%);
+  opacity: 0.55;
 }
-
-.app-card__placeholder--vue_project {
-  background: linear-gradient(145deg, #e9dfd1, #d9c9b5);
+.app-card__placeholder-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 13px 9px 9px;
+  background: rgb(255 255 255 / 82%);
+  border: 1px solid var(--forge-line);
+  border-radius: 13px;
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(4px);
 }
-
-.app-card__placeholder--multi_file {
-  background: linear-gradient(145deg, #e2e7d7, #ccd7c0);
+.app-card__placeholder-icon {
+  display: inline-grid;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 7px;
+  place-items: center;
+  color: var(--accent-brand);
+  font-family: var(--forge-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--accent-brand-soft);
+  border-radius: 9px;
 }
-
-.app-card__placeholder--multi_file::after {
-  background: rgb(47 125 90 / 14%);
-}
-
-.app-card__placeholder--html {
-  background: linear-gradient(145deg, #e3dde5, #d4c9db);
-}
-
-.app-card__placeholder--html::after {
-  background: rgb(47 63 168 / 12%);
+.app-card__placeholder-type {
+  color: var(--text-secondary);
+  font-family: var(--forge-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.03em;
 }
 
 .app-card__placeholder-chrome {
