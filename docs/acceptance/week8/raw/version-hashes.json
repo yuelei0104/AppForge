@@ -1,0 +1,237 @@
+﻿{
+    "appId":  "491148936862564352",
+    "exportedAt":  "2026-12-19T21:22:18.7737946+08:00",
+    "appState":  [
+                     "3\t0\tOFFLINE\tSUCCEEDED",
+                     "add5f6bde33d290ec0f159e4a6e2740215ab206c61b8dcddbe1134dc49d7153b\t128390",
+                     "6f979068d085fd6131be9435773777a23c2e2b4678fbdd6e113d2f1c3b6a25ab\t128390",
+                     "28784f2d1d6244ceed6e5d04e5ed96f87764d297201098e06f43210a10141e4f\t128382"
+                 ],
+    "versions":  [
+                     {
+                         "versionNo":  1,
+                         "versionId":  "e8306fd5-fbab-11f1-b52a-10ffe04bab14",
+                         "zipBytes":  14590,
+                         "files":  [
+                                       {
+                                           "path":  "index.html",
+                                           "sha256":  "6729bf7ed9bf7b2747878876b8ed6bfe611caa0eedd95400f299368a56e990ab"
+                                       },
+                                       {
+                                           "path":  "package.json",
+                                           "sha256":  "609472149e6701b8b7e258f8146cc73bd112495ef43dcc518c8d2639f8f5a2d9"
+                                       },
+                                       {
+                                           "path":  "src/App.vue",
+                                           "sha256":  "3c1b23c900f0512f329843cae4b9c57afe3f468e6747903a6d494f494fe46880"
+                                       },
+                                       {
+                                           "path":  "src/components/AppNav.vue",
+                                           "sha256":  "574dd80c4db9c6e44fa92185e53b1a4c18d175363386507bf7978d3ea655c8e4"
+                                       },
+                                       {
+                                           "path":  "src/components/FilterBar.vue",
+                                           "sha256":  "334a975f1dec1af6723ac6bd929aab4d9cc7c9e3dd5bbba46b546cbdc64b8645"
+                                       },
+                                       {
+                                           "path":  "src/components/TodoInput.vue",
+                                           "sha256":  "d0a24d2c6b906d4c5dfaf2130f9684173bcc5f524a4e900b2a634d0a45f0a931"
+                                       },
+                                       {
+                                           "path":  "src/components/TodoItem.vue",
+                                           "sha256":  "9822a9e83551d7ef84fb52eb52ec05fe9586f550371718b5939fbc74df6e43d0"
+                                       },
+                                       {
+                                           "path":  "src/components/TodoList.vue",
+                                           "sha256":  "bde9d83b0aea3e4042cd905859e11471ffa856ad6b68033ee6eaf8e4a38c18bb"
+                                       },
+                                       {
+                                           "path":  "src/main.js",
+                                           "sha256":  "c91e2e6abf383aad0ebddac56987aee1158858615ed2662cdb229306d33f1e38"
+                                       },
+                                       {
+                                           "path":  "src/pages/AboutPage.vue",
+                                           "sha256":  "abaac45a3f36e9df8e6d4ec4e140bb56d1f35555ae0b32e2c0acb25dd4201f7b"
+                                       },
+                                       {
+                                           "path":  "src/pages/HomePage.vue",
+                                           "sha256":  "e011635284fba43ba1e35f0124d430d398dfb7d3ef399ebc24cae989c824628b"
+                                       },
+                                       {
+                                           "path":  "src/pages/StatsPage.vue",
+                                           "sha256":  "8ecfab44b6427897f341c37b2ae300fcddec1b49f831bc942bafd8735ce5361c"
+                                       },
+                                       {
+                                           "path":  "src/router/index.js",
+                                           "sha256":  "1e90919eac1f8571d9d55397bc68a1828296a5ae8ab43d31abf1156a69186da4"
+                                       },
+                                       {
+                                           "path":  "src/styles/main.css",
+                                           "sha256":  "ebacc1415a8480de86ab3eb458e615c1bb84e5d0efdfce5bff2fe7a9e78a7103"
+                                       },
+                                       {
+                                           "path":  "src/utils/storage.js",
+                                           "sha256":  "2bc3026d9c3fe0c171e7b9b7e938fd54e3518d8a6fde8dc58af93f0661a74813"
+                                       },
+                                       {
+                                           "path":  "src/utils/useTodos.js",
+                                           "sha256":  "db71d4021e6b141479af720e624a09f988a1a75a67aac9f09fd4d35c3a3a8ce5"
+                                       },
+                                       {
+                                           "path":  "vite.config.js",
+                                           "sha256":  "7aab440229a6d7c5d7918c4ea2bfc2c379f6c56ec013b43e9c4fba1a980d6bea"
+                                       }
+                                   ]
+                     },
+                     {
+                         "versionNo":  2,
+                         "versionId":  "18173f20-77b8-4dec-a0f8-7406d0ce253e",
+                         "zipBytes":  14590,
+                         "files":  [
+                                       {
+                                           "path":  "index.html",
+                                           "sha256":  "6729bf7ed9bf7b2747878876b8ed6bfe611caa0eedd95400f299368a56e990ab"
+                                       },
+                                       {
+                                           "path":  "package.json",
+                                           "sha256":  "609472149e6701b8b7e258f8146cc73bd112495ef43dcc518c8d2639f8f5a2d9"
+                                       },
+                                       {
+                                           "path":  "src/App.vue",
+                                           "sha256":  "3c1b23c900f0512f329843cae4b9c57afe3f468e6747903a6d494f494fe46880"
+                                       },
+                                       {
+                                           "path":  "src/components/AppNav.vue",
+                                           "sha256":  "574dd80c4db9c6e44fa92185e53b1a4c18d175363386507bf7978d3ea655c8e4"
+                                       },
+                                       {
+                                           "path":  "src/components/FilterBar.vue",
+                                           "sha256":  "334a975f1dec1af6723ac6bd929aab4d9cc7c9e3dd5bbba46b546cbdc64b8645"
+                                       },
+                                       {
+                                           "path":  "src/components/TodoInput.vue",
+                                           "sha256":  "d0a24d2c6b906d4c5dfaf2130f9684173bcc5f524a4e900b2a634d0a45f0a931"
+                                       },
+                                       {
+                                           "path":  "src/components/TodoItem.vue",
+                                           "sha256":  "9822a9e83551d7ef84fb52eb52ec05fe9586f550371718b5939fbc74df6e43d0"
+                                       },
+                                       {
+                                           "path":  "src/components/TodoList.vue",
+                                           "sha256":  "bde9d83b0aea3e4042cd905859e11471ffa856ad6b68033ee6eaf8e4a38c18bb"
+                                       },
+                                       {
+                                           "path":  "src/main.js",
+                                           "sha256":  "c91e2e6abf383aad0ebddac56987aee1158858615ed2662cdb229306d33f1e38"
+                                       },
+                                       {
+                                           "path":  "src/pages/AboutPage.vue",
+                                           "sha256":  "abaac45a3f36e9df8e6d4ec4e140bb56d1f35555ae0b32e2c0acb25dd4201f7b"
+                                       },
+                                       {
+                                           "path":  "src/pages/HomePage.vue",
+                                           "sha256":  "e011635284fba43ba1e35f0124d430d398dfb7d3ef399ebc24cae989c824628b"
+                                       },
+                                       {
+                                           "path":  "src/pages/StatsPage.vue",
+                                           "sha256":  "8ecfab44b6427897f341c37b2ae300fcddec1b49f831bc942bafd8735ce5361c"
+                                       },
+                                       {
+                                           "path":  "src/router/index.js",
+                                           "sha256":  "1e90919eac1f8571d9d55397bc68a1828296a5ae8ab43d31abf1156a69186da4"
+                                       },
+                                       {
+                                           "path":  "src/styles/main.css",
+                                           "sha256":  "ebacc1415a8480de86ab3eb458e615c1bb84e5d0efdfce5bff2fe7a9e78a7103"
+                                       },
+                                       {
+                                           "path":  "src/utils/storage.js",
+                                           "sha256":  "2bc3026d9c3fe0c171e7b9b7e938fd54e3518d8a6fde8dc58af93f0661a74813"
+                                       },
+                                       {
+                                           "path":  "src/utils/useTodos.js",
+                                           "sha256":  "db71d4021e6b141479af720e624a09f988a1a75a67aac9f09fd4d35c3a3a8ce5"
+                                       },
+                                       {
+                                           "path":  "vite.config.js",
+                                           "sha256":  "7aab440229a6d7c5d7918c4ea2bfc2c379f6c56ec013b43e9c4fba1a980d6bea"
+                                       }
+                                   ]
+                     },
+                     {
+                         "versionNo":  3,
+                         "versionId":  "be9b886d-ec22-4da8-b4a7-15b81a856ecc",
+                         "zipBytes":  14600,
+                         "files":  [
+                                       {
+                                           "path":  "index.html",
+                                           "sha256":  "6729bf7ed9bf7b2747878876b8ed6bfe611caa0eedd95400f299368a56e990ab"
+                                       },
+                                       {
+                                           "path":  "package.json",
+                                           "sha256":  "609472149e6701b8b7e258f8146cc73bd112495ef43dcc518c8d2639f8f5a2d9"
+                                       },
+                                       {
+                                           "path":  "src/App.vue",
+                                           "sha256":  "3c1b23c900f0512f329843cae4b9c57afe3f468e6747903a6d494f494fe46880"
+                                       },
+                                       {
+                                           "path":  "src/components/AppNav.vue",
+                                           "sha256":  "574dd80c4db9c6e44fa92185e53b1a4c18d175363386507bf7978d3ea655c8e4"
+                                       },
+                                       {
+                                           "path":  "src/components/FilterBar.vue",
+                                           "sha256":  "334a975f1dec1af6723ac6bd929aab4d9cc7c9e3dd5bbba46b546cbdc64b8645"
+                                       },
+                                       {
+                                           "path":  "src/components/TodoInput.vue",
+                                           "sha256":  "d0a24d2c6b906d4c5dfaf2130f9684173bcc5f524a4e900b2a634d0a45f0a931"
+                                       },
+                                       {
+                                           "path":  "src/components/TodoItem.vue",
+                                           "sha256":  "9822a9e83551d7ef84fb52eb52ec05fe9586f550371718b5939fbc74df6e43d0"
+                                       },
+                                       {
+                                           "path":  "src/components/TodoList.vue",
+                                           "sha256":  "bde9d83b0aea3e4042cd905859e11471ffa856ad6b68033ee6eaf8e4a38c18bb"
+                                       },
+                                       {
+                                           "path":  "src/main.js",
+                                           "sha256":  "c91e2e6abf383aad0ebddac56987aee1158858615ed2662cdb229306d33f1e38"
+                                       },
+                                       {
+                                           "path":  "src/pages/AboutPage.vue",
+                                           "sha256":  "abaac45a3f36e9df8e6d4ec4e140bb56d1f35555ae0b32e2c0acb25dd4201f7b"
+                                       },
+                                       {
+                                           "path":  "src/pages/HomePage.vue",
+                                           "sha256":  "f7083e88a94d709a35301ed5018eff601f09c9350ed03593f21ac2302d3617f6"
+                                       },
+                                       {
+                                           "path":  "src/pages/StatsPage.vue",
+                                           "sha256":  "8ecfab44b6427897f341c37b2ae300fcddec1b49f831bc942bafd8735ce5361c"
+                                       },
+                                       {
+                                           "path":  "src/router/index.js",
+                                           "sha256":  "1e90919eac1f8571d9d55397bc68a1828296a5ae8ab43d31abf1156a69186da4"
+                                       },
+                                       {
+                                           "path":  "src/styles/main.css",
+                                           "sha256":  "ebacc1415a8480de86ab3eb458e615c1bb84e5d0efdfce5bff2fe7a9e78a7103"
+                                       },
+                                       {
+                                           "path":  "src/utils/storage.js",
+                                           "sha256":  "2bc3026d9c3fe0c171e7b9b7e938fd54e3518d8a6fde8dc58af93f0661a74813"
+                                       },
+                                       {
+                                           "path":  "src/utils/useTodos.js",
+                                           "sha256":  "db71d4021e6b141479af720e624a09f988a1a75a67aac9f09fd4d35c3a3a8ce5"
+                                       },
+                                       {
+                                           "path":  "vite.config.js",
+                                           "sha256":  "7aab440229a6d7c5d7918c4ea2bfc2c379f6c56ec013b43e9c4fba1a980d6bea"
+                                       }
+                                   ]
+                     }
+                 ]
+}

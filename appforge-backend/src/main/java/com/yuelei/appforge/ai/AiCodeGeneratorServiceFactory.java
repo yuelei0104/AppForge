@@ -2,6 +2,7 @@ package com.yuelei.appforge.ai;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.yuelei.appforge.ai.credential.AiCredential;
 import com.yuelei.appforge.ai.guardrail.PromptSafetyInputGuardrail;
 import com.yuelei.appforge.ai.guardrail.RetryOutputGuardrail;
 import com.yuelei.appforge.exception.BusinessException;
@@ -46,6 +47,8 @@ public class AiCodeGeneratorServiceFactory {
 
     @Resource
     private ApplicationContext applicationContext;
+
+    @Resource private AiModelFactory aiModelFactory;
 
     @Resource
     private RedisChatMemoryStore redisChatMemoryStore;
@@ -103,6 +106,17 @@ public class AiCodeGeneratorServiceFactory {
         return applicationContext.getBean(beanName, StreamingChatModel.class);
     }
 
+    /** 用户 BYOK 任务使用此方法；平台兜底仍沿用原有全局模型 Bean。 */
+    public StreamingChatModel getStreamingChatModel(
+            CodeGenTypeEnum codeGenType, AiCredential credential) {
+        if (credential != null && credential.usesProviderModel()) {
+            if (aiModelFactory == null) throw new IllegalStateException("模型工厂未初始化");
+            return aiModelFactory.streamingModel(
+                    codeGenType, credential.provider(), credential.apiKey());
+        }
+        return getStreamingChatModel(codeGenType);
+    }
+
     /**
      * 根据 appId 获取对应的 AI 服务实例。
      *
@@ -153,6 +167,27 @@ public class AiCodeGeneratorServiceFactory {
         return AiServices.builder(AiChatSummaryService.class).chatModel(chatModel).build();
     }
 
+    /** 用户 BYOK 摘要使用独立模型实例，不复用平台模型或旧 Key 缓存。 */
+    public AiChatSummaryService aiChatSummaryService(AiCredential credential) {
+        if (credential == null || !credential.usesProviderModel()) return aiChatSummaryService();
+        if (aiModelFactory == null) throw new IllegalStateException("模型工厂未初始化");
+        return AiServices.builder(AiChatSummaryService.class)
+                .chatModel(
+                        aiModelFactory.chatModel(credential.provider(), credential.apiKey()))
+                .build();
+    }
+
+    /** 应用命名等用户侧同步模型调用使用一次性服务；不进入按 appId 的平台服务缓存。 */
+    public AiCodeGeneratorService createUserAiCodeGeneratorService(AiCredential credential) {
+        if (credential == null || !credential.usesProviderModel()) return aiCodeGeneratorService();
+        if (aiModelFactory == null) throw new IllegalStateException("模型工厂未初始化");
+        return buildService(
+                aiModelFactory.chatModel(credential.provider(), credential.apiKey()),
+                aiModelFactory.streamingModel(
+                        CodeGenTypeEnum.HTML, credential.provider(), credential.apiKey()),
+                MessageWindowChatMemory.withMaxMessages(20));
+    }
+
     /**
      * 默认提供一个 AI Service Bean，兼容应用名称生成等旧代码。
      *
@@ -180,17 +215,22 @@ public class AiCodeGeneratorServiceFactory {
         // 懒加载：第一次真正生成时才从数据库恢复历史，避免启动时全量加载。
         chatHistoryService.loadChatHistoryToMemory(appId, chatMemory, 20);
         AiCodeGeneratorService service =
-                AiServices.builder(AiCodeGeneratorService.class)
-                        .chatModel(chatModel)
-                        .streamingChatModel(getStreamingChatModel(CodeGenTypeEnum.HTML))
-                        .chatMemory(chatMemory)
-                        .inputGuardrails(new PromptSafetyInputGuardrail())
-                        .outputGuardrails(new RetryOutputGuardrail())
-                        .outputGuardrailsConfig(
-                                OutputGuardrailsConfig.builder().maxRetries(3).build())
-                        .build();
+                buildService(chatModel, getStreamingChatModel(CodeGenTypeEnum.HTML), chatMemory);
         return new CachedService(service, chatMemory);
     }
+
+    private AiCodeGeneratorService buildService(
+            ChatModel chat,
+            StreamingChatModel streaming,
+            MessageWindowChatMemory chatMemory) {
+        return AiServices.builder(AiCodeGeneratorService.class)
+                .chatModel(chat)
+                .streamingChatModel(streaming)
+                .chatMemory(chatMemory)
+                .inputGuardrails(new PromptSafetyInputGuardrail())
+                .outputGuardrails(new RetryOutputGuardrail())
+                .outputGuardrailsConfig(
+                        OutputGuardrailsConfig.builder().maxRetries(3).build())
+                .build();
+    }
 }
-
-

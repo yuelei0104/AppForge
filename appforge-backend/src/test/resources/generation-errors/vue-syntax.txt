@@ -1,0 +1,38 @@
+
+> generated-vue-app@1.0.0 build
+> vite build
+
+vite v4.4.5 building for production...
+transforming...
+✓ 30 modules transformed.
+✓ built in 1.40s
+[vite:vue] [vue/compiler-sfc] Unexpected token (16:15)
+
+/project/src/pages/HomePage.vue
+14 |  })
+15 |
+16 |  const broken = ;
+   |                 ^
+17 |
+18 |  const tips = [
+file: /project/src/pages/HomePage.vue:16:15
+error during build:
+SyntaxError: [vue/compiler-sfc] Unexpected token (16:15)
+
+/project/src/pages/HomePage.vue
+14 |  })
+15 |
+16 |  const broken = ;
+   |                 ^
+17 |
+18 |  const tips = [
+    at constructor (/node_modules/@babel/parser/lib/index.js:369:19)
+    at Parser.raise (/node_modules/@babel/parser/lib/index.js:3450:19)
+    at Parser.unexpected (/node_modules/@babel/parser/lib/index.js:3470:16)
+    at Parser.parseExprAtom (/node_modules/@babel/parser/lib/index.js:8465:22)
+    at Parser.parseExprSubscripts (/node_modules/@babel/parser/lib/index.js:8087:23)
+    at Parser.parseUpdate (/node_modules/@babel/parser/lib/index.js:8072:21)
+    at Parser.parseMaybeUnary (/node_modules/@babel/parser/lib/index.js:8052:23)
+    at Parser.parseMaybeUnaryOrPrivate (/node_modules/@babel/parser/lib/index.js:7889:61)
+    at Parser.parseExprOps (/node_modules/@babel/parser/lib/index.js:7894:23)
+    at Parser.parseMaybeConditional (/node_modules/@babel/parser/lib/index.js:7871:23)

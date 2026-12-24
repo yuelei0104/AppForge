@@ -451,8 +451,205 @@ class VueProjectTest {
             assertEquals(
                     stop ? "STOPPED" : "FAILED",
                     f.workspace.requireApp(f.id).getGenerationStatus());
+            if (stop) {
+                assertEquals(
+                        0,
+                        f.jdbc.queryForObject(
+                                "SELECT COUNT(*) FROM app_generation_error", Integer.class));
+            }
             subscription.dispose();
         }
+    }
+
+    @Test
+    void structuredModelFailurePersistsBeforeCleanupAndPreviousVersionStaysAvailable() {
+        var f = fixture();
+        f.jdbc.update(
+                "UPDATE app SET"
+                    + " codeGenType='vue_project',generationStatus='GENERATING',generationToken='base'"
+                    + " WHERE id=?",
+                f.id);
+        var baseline = new LinkedHashMap<>(source());
+        baseline.putAll(runtime());
+        f.workspace.complete(f.id, "base", baseline, "初版");
+        var generation = f.generation(reactor.core.publisher.Flux.never());
+        var runner =
+                new VueProjectRunner() {
+                    @Override
+                    public reactor.core.publisher.Flux<String> stream(
+                            long appId,
+                            long currentMessageId,
+                            String request,
+                            ProjectTask task,
+                            com.yuelei.appforge.workspace.GenerationMode mode,
+                            com.yuelei.appforge.ai.credential.AiCredential credential) {
+                        return reactor.core.publisher.Flux.error(
+                                new BusinessException(
+                                        ErrorCode.AI_CREDENTIAL_ERROR,
+                                        "模型 API Key 无效或已失效，请到个人设置中检查"));
+                    }
+                };
+        ReflectionTestUtils.setField(generation, "projectRunner", runner);
+
+        var failure =
+                assertThrows(
+                        com.yuelei.appforge.workspace.error.GenerationFailureException.class,
+                        () ->
+                                generation
+                                        .generate(f.workspace.requireApp(f.id), "调整文字")
+                                        .blockLast(Duration.ofSeconds(5)));
+        var detail = failure.failure();
+        assertEquals("MODEL", detail.category());
+        assertEquals("MODEL_AUTH_FAILED", detail.code());
+        assertEquals("MODEL", detail.stage());
+        assertNotNull(detail.taskId());
+        assertEquals(
+                detail.code(),
+                f.jdbc.queryForObject(
+                        "SELECT code FROM app_generation_error WHERE appId=? AND taskId=?",
+                        String.class,
+                        f.id,
+                        detail.taskId()));
+        assertEquals(1, f.workspace.requireApp(f.id).getCurrentVersion());
+        assertEquals(baseline, f.workspace.files(f.id, 1));
+        assertEquals("FAILED", f.workspace.requireApp(f.id).getGenerationStatus());
+        assertTrue(f.workspace.requireApp(f.id).getGenerationError().contains("API Key"));
+    }
+
+    @Test
+    void selfHealedResultIsWhatTheGenerationCommitsAsTheNextVersion() throws Exception {
+        var f = fixture();
+        f.jdbc.update(
+                "UPDATE app SET"
+                    + " codeGenType='vue_project',generationStatus='GENERATING',generationToken='base'"
+                    + " WHERE id=?",
+                f.id);
+        var baseline = new LinkedHashMap<>(source());
+        baseline.putAll(runtime());
+        f.workspace.complete(f.id, "base", baseline, "初版");
+        var builder =
+                new VueProjectBuilder() {
+                    @Override
+                    public Map<String, String> build(ProjectTask task) {
+                        task.seal();
+                        throw new com.yuelei.appforge.workspace.error.BuildFailureException(
+                                new com.yuelei.appforge.workspace.error.GenerationFailure(
+                                        null,
+                                        "SOURCE",
+                                        "SOURCE_SYNTAX_ERROR",
+                                        "BUILD",
+                                        "Vue 源码存在语法错误",
+                                        "src/App.vue",
+                                        2,
+                                        1,
+                                        "broken",
+                                        false,
+                                        "请检查语法后重试"),
+                                "syntax failure");
+                    }
+                };
+        var gen = f.generation(reactor.core.publisher.Flux.never());
+        var model = new ScriptModel();
+        model.editing = true;
+        var runner = runner(model, builder);
+        var healedSources = new LinkedHashMap<>(source());
+        healedSources.put("src/App.vue", "<script setup>const fixed = 1</script><template><div /></template>");
+        var healer =
+                new VueSelfHealer() {
+                    @Override
+                    public SelfHealResult heal(
+                            long appId,
+                            ProjectTask original,
+                            String request,
+                            Throwable error,
+                            com.yuelei.appforge.ai.credential.AiCredential credential) {
+                        return new SelfHealResult(healedSources, runtime(), 1);
+                    }
+                };
+        ReflectionTestUtils.setField(runner, "selfHealer", healer);
+        ReflectionTestUtils.setField(gen, "projectRunner", runner);
+        String finalText =
+                gen.generate(f.workspace.requireApp(f.id), "修改")
+                        .blockLast(Duration.ofSeconds(10));
+        assertEquals(2, f.workspace.requireApp(f.id).getCurrentVersion());
+        assertEquals("SUCCEEDED", f.workspace.requireApp(f.id).getGenerationStatus());
+        assertEquals(
+                healedSources.get("src/App.vue"),
+                f.workspace.files(f.id, 2).get("src/App.vue"));
+        assertEquals(runtime().get("dist/index.html"), f.workspace.files(f.id, 2).get("dist/index.html"));
+        assertTrue(finalText.contains("已自动修复 1 轮"));
+    }
+
+    @Test
+    void failedSelfHealKeepsThePreviousVersionUntouched() {
+        var f = fixture();
+        f.jdbc.update(
+                "UPDATE app SET"
+                    + " codeGenType='vue_project',generationStatus='GENERATING',generationToken='base'"
+                    + " WHERE id=?",
+                f.id);
+        var baseline = new LinkedHashMap<>(source());
+        baseline.putAll(runtime());
+        f.workspace.complete(f.id, "base", baseline, "初版");
+        var builder =
+                new VueProjectBuilder() {
+                    @Override
+                    public Map<String, String> build(ProjectTask task) {
+                        task.seal();
+                        throw new com.yuelei.appforge.workspace.error.BuildFailureException(
+                                new com.yuelei.appforge.workspace.error.GenerationFailure(
+                                        null,
+                                        "SOURCE",
+                                        "SOURCE_SYNTAX_ERROR",
+                                        "BUILD",
+                                        "Vue 源码存在语法错误",
+                                        "src/App.vue",
+                                        2,
+                                        1,
+                                        "broken",
+                                        false,
+                                        "请检查语法后重试"),
+                                "syntax failure");
+                    }
+                };
+        var gen = f.generation(reactor.core.publisher.Flux.never());
+        var model = new ScriptModel();
+        model.editing = true;
+        var runner = runner(model, builder);
+        var healer =
+                new VueSelfHealer() {
+                    @Override
+                    public SelfHealResult heal(
+                            long appId,
+                            ProjectTask original,
+                            String request,
+                            Throwable error,
+                            com.yuelei.appforge.ai.credential.AiCredential credential) {
+                        throw new com.yuelei.appforge.workspace.error.BuildFailureException(
+                                new com.yuelei.appforge.workspace.error.GenerationFailure(
+                                        "task-failed-heal",
+                                        "SOURCE",
+                                        "SOURCE_SELF_HEAL_FAILED",
+                                        "REPAIR",
+                                        "自动修复未能修复源码错误，已保留旧版本",
+                                        "src/App.vue",
+                                        2,
+                                        1,
+                                        "broken",
+                                        false,
+                                        "可手动调整需求后重试"),
+                                "heal log");
+                    }
+                };
+        ReflectionTestUtils.setField(runner, "selfHealer", healer);
+        ReflectionTestUtils.setField(gen, "projectRunner", runner);
+        assertThrows(
+                RuntimeException.class,
+                () -> gen.generate(f.workspace.requireApp(f.id), "修改").blockLast(Duration.ofSeconds(10)));
+        assertEquals(1, f.workspace.requireApp(f.id).getCurrentVersion());
+        assertEquals(baseline, f.workspace.files(f.id, 1));
+        assertEquals("FAILED", f.workspace.requireApp(f.id).getGenerationStatus());
+        assertTrue(f.workspace.requireApp(f.id).getGenerationError().contains("自动修复"));
     }
 
     @Test
@@ -547,31 +744,30 @@ class VueProjectTest {
                         return runtime();
                     }
                 };
-        ReflectionTestUtils.setField(builder, "image", "node:20.19.0-bookworm-slim");
+        ReflectionTestUtils.setField(builder, "image", "appforge-vue-builder:20.19.0");
         try (var task = filled(new ArrayList<>())) {
             assertEquals(runtime(), builder.build(task));
-            assertEquals(2, commands.size());
-            for (var command : commands) {
-                assertEquals(List.of("docker", "run"), command.subList(0, 2));
-                assertTrue(
-                        command.containsAll(
-                                List.of(
-                                        "--read-only",
-                                        "--cap-drop",
-                                        "ALL",
-                                        "--security-opt",
-                                        "no-new-privileges",
-                                        "--memory",
-                                        "512m")));
-                assertTrue(
-                        command.indexOf("--user") < command.indexOf("node:20.19.0-bookworm-slim"));
-            }
-            assertEquals("bridge", commands.get(0).get(commands.get(0).indexOf("--network") + 1));
-            assertTrue(commands.get(0).contains("--ignore-scripts"));
-            assertEquals("none", commands.get(1).get(commands.get(1).indexOf("--network") + 1));
+            assertEquals(1, commands.size());
+            var command = commands.getFirst();
+            assertEquals(List.of("docker", "run"), command.subList(0, 2));
+            assertTrue(
+                    command.containsAll(
+                            List.of(
+                                    "--read-only",
+                                    "--cap-drop",
+                                    "ALL",
+                                    "--security-opt",
+                                    "no-new-privileges",
+                                    "--memory",
+                                    "512m")));
+            assertEquals("none", command.get(command.indexOf("--network") + 1));
+            assertFalse(command.contains("install"));
+            assertFalse(command.contains("bridge"));
+            assertTrue(
+                    command.indexOf("--user") < command.indexOf("appforge-vue-builder:20.19.0"));
             assertEquals(
                     List.of("npm", "run", "build"),
-                    commands.get(1).subList(commands.get(1).size() - 3, commands.get(1).size()));
+                    command.subList(command.size() - 3, command.size()));
         }
         var missing =
                 new VueProjectBuilder() {
@@ -580,12 +776,53 @@ class VueProjectTest {
                         throw new IOException("no docker");
                     }
                 };
-        ReflectionTestUtils.setField(missing, "image", "node:20.19.0-bookworm-slim");
+        ReflectionTestUtils.setField(missing, "image", "appforge-vue-builder:20.19.0");
         try (var task = filled(new ArrayList<>())) {
             assertEquals(
                     "工程构建服务暂不可用",
                     assertThrows(BusinessException.class, () -> missing.build(task)).getMessage());
             assertThrows(BusinessException.class, task::result);
+        }
+    }
+
+    @Test
+    void realSyntaxLogFromBuilderIsParsedBeforeWorkspaceCleanup() throws Exception {
+        var files = new LinkedHashMap<>(source());
+        files.put(
+                "src/pages/HomePage.vue",
+                "x\n".repeat(15) + "const broken = ;\n" + "<template><div /></template>\n");
+        String logText;
+        try (var stream =
+                getClass().getResourceAsStream("/generation-errors/vue-syntax.txt")) {
+            assertNotNull(stream);
+            logText =
+                    new String(
+                            stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        Process process = mock(Process.class);
+        when(process.waitFor(anyLong(), any(TimeUnit.class))).thenReturn(true);
+        when(process.exitValue()).thenReturn(1);
+        var builder =
+                new VueProjectBuilder() {
+                    @Override
+                    protected Process start(List<String> command, Path log) throws IOException {
+                        Files.writeString(log, logText);
+                        return process;
+                    }
+                };
+        ReflectionTestUtils.setField(builder, "image", "appforge-vue-builder:20.19.0");
+        try (var task = new ProjectTask(Map.of(), event -> {})) {
+            files.forEach(task::write);
+            var error =
+                    assertThrows(
+                            com.yuelei.appforge.workspace.error.BuildFailureException.class,
+                            () -> builder.build(task));
+            assertEquals("SOURCE", error.failure().category());
+            assertEquals("SOURCE_SYNTAX_ERROR", error.failure().code());
+            assertEquals("src/pages/HomePage.vue", error.failure().file());
+            assertEquals(16, error.failure().line());
+            assertTrue(error.failure().snippet().contains("const broken = ;"));
+            assertTrue(error.rawLog().contains("SyntaxError"));
         }
     }
 

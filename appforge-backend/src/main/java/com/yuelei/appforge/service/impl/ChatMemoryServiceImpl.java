@@ -5,6 +5,9 @@ import cn.hutool.json.JSONUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.yuelei.appforge.ai.AiChatSummaryService;
+import com.yuelei.appforge.ai.AiCodeGeneratorServiceFactory;
+import com.yuelei.appforge.ai.credential.AiCredential;
+import com.yuelei.appforge.ai.credential.AiCredentialResolver;
 import com.yuelei.appforge.config.ChatMemoryProperties;
 import com.yuelei.appforge.exception.ErrorCode;
 import com.yuelei.appforge.exception.ThrowUtils;
@@ -43,6 +46,8 @@ public class ChatMemoryServiceImpl implements ChatMemoryService {
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChatHistoryService chatHistoryService;
     @Resource private AiChatSummaryService summaryAi;
+    @Resource private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
+    @Resource private AiCredentialResolver credentialResolver;
     @Resource private ChatMemoryProperties properties;
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
     private final Cache<Long, String> errors =
@@ -122,32 +127,41 @@ public class ChatMemoryServiceImpl implements ChatMemoryService {
                 count(appId) - read(appId).covered() <= properties.getRecentMessages(),
                 ErrorCode.OPERATION_ERROR,
                 "近期消息已保留，暂无需要摘要的旧消息");
-        schedule(appId);
+        schedule(
+                appId,
+                credentialResolver == null
+                        ? null
+                        : credentialResolver.resolve(user.getId()));
         return status(appId);
     }
 
     @Override
     public void afterConversationSaved(long appId) {
+        afterConversationSaved(appId, null);
+    }
+
+    @Override
+    public void afterConversationSaved(long appId, AiCredential credential) {
         if (!properties.isEnabled()) return;
         try {
             if (count(appId) - read(appId).covered() >= properties.getTriggerMessages())
-                schedule(appId);
+                schedule(appId, credential);
         } catch (RuntimeException error) {
             log.warn("检查记忆摘要失败 appId={}", appId, error);
         }
     }
 
-    private void schedule(long appId) {
+    private void schedule(long appId, AiCredential credential) {
         if (!running.add(appId)) return;
         errors.invalidate(appId);
         AtomicBoolean committed = new AtomicBoolean();
-        Mono.fromCallable(() -> propose(appId))
+        Mono.fromCallable(() -> propose(appId, credential))
                 .subscribeOn(Schedulers.boundedElastic())
                 .timeout(Duration.ofSeconds(25))
                 .doFinally(
                         signal -> {
                             running.remove(appId);
-                            if (committed.get()) afterConversationSaved(appId);
+                            if (committed.get()) afterConversationSaved(appId, credential);
                         })
                 .subscribe(
                         proposal -> {
@@ -173,7 +187,7 @@ public class ChatMemoryServiceImpl implements ChatMemoryService {
                         });
     }
 
-    private Proposal propose(long appId) {
+    private Proposal propose(long appId, AiCredential credential) {
         if (!ensureRow(appId)) return null;
         Summary previous = read(appId);
         var bounds =
@@ -216,7 +230,13 @@ public class ChatMemoryServiceImpl implements ChatMemoryService {
                 ErrorCode.OPERATION_ERROR,
                 "历史消息超过摘要输入预算，请调整配置后重试");
         if (input.isEmpty()) return null;
-        String json = summaryAi.summarize(summaryRequest(previous.text(), input));
+        AiChatSummaryService service =
+                credential != null
+                                && credential.usesProviderModel()
+                                && aiCodeGeneratorServiceFactory != null
+                        ? aiCodeGeneratorServiceFactory.aiChatSummaryService(credential)
+                        : summaryAi;
+        String json = service.summarize(summaryRequest(previous.text(), input));
         String summary = JSONUtil.parseObj(json).getStr("summary", "").trim();
         ThrowUtils.throwIf(
                 summary.isEmpty() || summary.length() > properties.getMaxSummaryCharacters(),

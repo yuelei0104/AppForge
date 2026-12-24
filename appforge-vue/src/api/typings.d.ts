@@ -21,6 +21,7 @@ declare namespace API {
 
   type AppDeployRequest = {
     appId?: string | number
+    versionId?: string
   }
 
   type AppQueryRequest = {
@@ -41,6 +42,7 @@ declare namespace API {
     visibility?: string
     featureStatus?: string
     generationStatus?: string
+    deploymentStatus?: string
   }
 
   type AppUpdateRequest = {
@@ -72,7 +74,9 @@ declare namespace API {
     generationStatus?: string
     generationError?: string
     currentVersion?: number
+    currentVersionId?: string
     deployedVersion?: number
+    deployedVersionId?: string
     deploymentStatus?: string
     featureStatus?: string
     featureReason?: string
@@ -419,6 +423,7 @@ declare namespace API {
   }
 
   type UserRegisterRequest = {
+    userName?: string;
     userAccount?: string
     userPassword?: string
     checkPassword?: string

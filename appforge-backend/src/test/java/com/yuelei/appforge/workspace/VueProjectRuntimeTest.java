@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** 显式启用的外部服务验证，不让普通测试自动调用付费模型或依赖 Docker。 */
 class VueProjectRuntimeTest {
-    private static final String IMAGE = "node:20.19.0-bookworm-slim";
+    private static final String IMAGE = "appforge-vue-builder:20.19.0";
     private final ProxySelector previousProxy = ProxySelector.getDefault();
     private final Authenticator previousAuthenticator = Authenticator.getDefault();
 
@@ -191,6 +191,14 @@ class VueProjectRuntimeTest {
             assertTrue(compiled.keySet().stream().anyMatch(p -> p.matches("dist/assets/.*\\.js")));
             assertTrue(compiled.keySet().stream().anyMatch(p -> p.matches("dist/assets/.*\\.css")));
             assertEquals(source, VueProjectFiles.sources(task.result()));
+            if ("1".equals(System.getenv("APPFORGE_PAGE_CHECK_TEST"))) {
+                var checker = new VuePageChecker();
+                String chrome = System.getenv("APPFORGE_PAGE_CHECK_CHROME");
+                if (chrome != null && !chrome.isBlank())
+                    ReflectionTestUtils.setField(checker, "configuredChromeBinary", chrome);
+                checker.check(task, source, compiled);
+                System.out.println("PAGE_CHECK_VERIFIED");
+            }
             Path evidence = Path.of("target/vue-runtime-evidence");
             for (var entry : compiled.entrySet()) {
                 Path file = evidence.resolve(entry.getKey());

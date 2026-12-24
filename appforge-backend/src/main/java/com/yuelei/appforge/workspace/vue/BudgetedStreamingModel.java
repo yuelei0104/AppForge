@@ -21,11 +21,20 @@ final class BudgetedStreamingModel implements StreamingChatModel {
 
     private final StreamingChatModel delegate;
     private final ProjectTask task;
-    private int remaining = MAX_TOTAL_OUTPUT_TOKENS;
+    private final int maxOutputTokensPerRound;
+    private int remaining;
+    private int usedOutputTokens;
 
     BudgetedStreamingModel(StreamingChatModel delegate, ProjectTask task) {
+        this(delegate, task, MAX_TOTAL_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS_PER_ROUND);
+    }
+
+    BudgetedStreamingModel(
+            StreamingChatModel delegate, ProjectTask task, int maxTotalOutputTokens, int maxOutputTokensPerRound) {
         this.delegate = delegate;
         this.task = task;
+        this.remaining = Math.max(1, maxTotalOutputTokens);
+        this.maxOutputTokensPerRound = Math.max(1, maxOutputTokensPerRound);
     }
 
     @Override
@@ -48,7 +57,7 @@ final class BudgetedStreamingModel implements StreamingChatModel {
                                 ChatRequestParameters.builder()
                                         .maxOutputTokens(
                                                 Math.min(
-                                                        MAX_OUTPUT_TOKENS_PER_ROUND,
+                                                        maxOutputTokensPerRound,
                                                         remaining))
                                         .build());
         AtomicBoolean ended = new AtomicBoolean();
@@ -130,7 +139,7 @@ final class BudgetedStreamingModel implements StreamingChatModel {
                                                 + " remainingBefore={}, maxThisRound={}",
                                         used,
                                         remaining,
-                                        Math.min(MAX_OUTPUT_TOKENS_PER_ROUND, remaining));
+                                        Math.min(maxOutputTokensPerRound, remaining));
                             }
                             ThrowUtils.throwIf(
                                     response.finishReason() == FinishReason.LENGTH,
@@ -140,6 +149,7 @@ final class BudgetedStreamingModel implements StreamingChatModel {
                                     used < 0 || used > remaining,
                                     ErrorCode.OPERATION_ERROR,
                                     "工程生成已达到输出预算");
+                            usedOutputTokens += used;
                             remaining -= used;
                             handler.onCompleteResponse(response);
                         } catch (Throwable failure) {
@@ -147,5 +157,9 @@ final class BudgetedStreamingModel implements StreamingChatModel {
                         }
                     }
                 });
+    }
+
+    int usedOutputTokens() {
+        return usedOutputTokens;
     }
 }

@@ -5,7 +5,7 @@ export function generationLabel(status: AppInfo['generationStatus']) {
     GENERATING: '生成中',
     SUCCEEDED: '已生成',
     FAILED: '生成失败',
-    STOPPED: '已停止',
+    STOPPED: '已取消',
   }[status || 'IDLE']
 }
 export function featureLabel(status: AppInfo['featureStatus']) {

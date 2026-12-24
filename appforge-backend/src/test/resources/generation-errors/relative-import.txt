@@ -1,0 +1,15 @@
+
+> generated-vue-app@1.0.0 build
+> vite build
+
+vite v4.4.5 building for production...
+transforming...
+✓ 35 modules transformed.
+✓ built in 2.08s
+Could not resolve "./pages/HomePage.vue" from "src/router/index.js"
+file: /project/src/router/index.js
+error during build:
+RollupError: Could not resolve "./pages/HomePage.vue" from "src/router/index.js"
+    at error (file:///node_modules/rollup/dist/es/shared/node-entry.js:2287:30)
+    at ModuleLoader.handleInvalidResolvedId (file:///node_modules/rollup/dist/es/shared/node-entry.js:24889:24)
+    at file:///node_modules/rollup/dist/es/shared/node-entry.js:24851:26

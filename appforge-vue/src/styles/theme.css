@@ -1,0 +1,100 @@
+:root {
+  /* Editorial Tech tokens */
+  --bg-canvas: #f7f5f0;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eae7e0;
+  --bg-hover: #f8f7f4;
+  --border-subtle: #e6e2d8;
+  --border-strong: rgb(24 24 27 / 16%);
+  --shadow-card: 0 2px 8px -2px rgb(24 24 27 / 5%), 0 1px 3px rgb(24 24 27 / 3%);
+  --shadow-float:
+    0 12px 32px -4px rgb(24 24 27 / 8%), 0 4px 12px -2px rgb(24 24 27 / 4%);
+  --text-primary: #1c1b19;
+  --text-secondary: #52525b;
+  --text-muted: #8e8e93;
+  --action-primary-bg: #1c1b19;
+  --action-primary-text: #ffffff;
+  --accent-brand: #d95d39;
+  --accent-brand-soft: rgb(217 93 57 / 10%);
+  --status-success: #16a34a;
+  --status-danger: #dc2626;
+  --radius-container: 16px;
+  --radius-control: 10px;
+  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+
+  /* Forge 兼容变量：旧组件仍使用这些语义名 */
+  --forge-ink: var(--text-primary);
+  --forge-paper: var(--bg-canvas);
+  --forge-card: var(--bg-surface);
+  --forge-line: var(--border-subtle);
+  --forge-muted: var(--text-secondary);
+  --forge-muted-2: var(--text-muted);
+  --forge-orange: var(--accent-brand);
+  --forge-orange-deep: #b84222;
+  --forge-orange-soft: var(--accent-brand-soft);
+  --forge-lime: #d8ef7a;
+  --forge-cobalt: #2f3fa8;
+  --forge-green: var(--status-success);
+  --forge-red: var(--status-danger);
+
+  --forge-accent: var(--accent-brand);
+  --forge-accent-soft: var(--forge-orange-soft);
+  --forge-text: var(--forge-ink);
+  --forge-border: var(--forge-line);
+  --forge-surface: var(--forge-card);
+  --forge-background: var(--forge-paper);
+
+  --forge-radius-sm: 8px;
+  --forge-radius-md: var(--radius-control);
+  --forge-radius-lg: var(--radius-container);
+  --forge-shadow-sm: var(--shadow-card);
+  --forge-shadow-lg: var(--shadow-float);
+  --forge-font-display: 'Bahnschrift', 'DIN Alternate', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --forge-font-body:
+    Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+    'Noto Sans SC', sans-serif;
+  --forge-font-mono: var(--font-mono);
+
+  font-family: var(--forge-font-body);
+  color: var(--forge-text);
+  background: var(--forge-background);
+}
+
+body {
+  margin: 0;
+  color: var(--forge-text);
+  background: var(--bg-canvas);
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+button,
+input,
+textarea {
+  font: inherit;
+}
+button:focus-visible,
+a:focus-visible,
+[tabindex='0']:focus-visible {
+  outline: 3px solid var(--forge-orange);
+  outline-offset: 3px;
+}
+html {
+  scroll-padding-top: 88px;
+}
+::selection {
+  color: var(--text-primary);
+  background: var(--accent-brand-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

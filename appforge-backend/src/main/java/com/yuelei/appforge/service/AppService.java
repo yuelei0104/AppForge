@@ -193,10 +193,11 @@ public interface AppService extends IService<App> {
      */
     String deployApp(Long appId, User loginUser);
 
+    String deployApp(Long appId, String versionId, User loginUser);
+
     void generateAppScreenshotAsync(Long appId, String appUrl);
 
     boolean removeById(Serializable id);
 
     Long createApp(AppAddRequest appAddRequest, User loginUser);
 }
-

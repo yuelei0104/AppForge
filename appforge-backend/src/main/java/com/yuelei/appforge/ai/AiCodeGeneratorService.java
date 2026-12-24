@@ -14,7 +14,7 @@ public interface AiCodeGeneratorService {
      * @param description 应用描述
      * @return JSON 格式的应用名称
      */
-    @SystemMessage("根据用户的网站描述生成简短中文应用名称，最多 20 字。只返回 JSON 对象，格式为 {\"name\":\"应用名称\"}，不要添加其他内容。")
+    @SystemMessage("根据用户的网站描述生成简短中文应用名称，4～10 个字，避免照抄需求原文。只返回 JSON 对象，格式为 {\"name\":\"应用名称\"}，不要添加其他内容。")
     String generateAppName(@UserMessage String description);
 
     /**

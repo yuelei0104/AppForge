@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.yuelei.appforge.workspace.VueProjectRuntimeTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 1, Time elapsed: 15.37 s -- in com.yuelei.appforge.workspace.VueProjectRuntimeTest

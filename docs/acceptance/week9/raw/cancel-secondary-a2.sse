@@ -1,0 +1,5 @@
+event:progress
+data:{"i":"a2dd5153-83dd-44e5-82cc-c86bf8e7e986","o":"credential","p":"","s":"SUCCEEDED","m":"本次调用使用：DeepSeek · 我的 API Key（sk-****3716）"}
+
+event:stopped
+data:{"c":50000,"m":"生成已停止"}

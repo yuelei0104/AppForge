@@ -42,8 +42,8 @@ const titleText = computed(() => props.title || name.value)
 }
 .user-info__avatar {
   flex: none;
-  background: #eef0ff;
-  color: #6067c9;
+  color: var(--text-primary);
+  background: var(--bg-subtle);
 }
 .user-info__text {
   display: flex;

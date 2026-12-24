@@ -4,6 +4,9 @@ export interface ToolProgress {
   path: string
   state: 'RUNNING' | 'SUCCEEDED' | 'FAILED'
   message: string
+  addedLines?: number
+  removedLines?: number
+  diff?: string
 }
 
 export function updateProgress(current: ToolProgress[], value: unknown): ToolProgress[] {
@@ -14,6 +17,18 @@ export function updateProgress(current: ToolProgress[], value: unknown): ToolPro
   const path = typeof raw.path === 'string' ? raw.path : raw.p
   const state = typeof raw.state === 'string' ? raw.state : raw.s
   const progressMessage = typeof raw.message === 'string' ? raw.message : raw.m
+  const addedRaw = raw.a ?? raw.addedLines
+  const removedRaw = raw.d ?? raw.removedLines
+  const addedLines =
+    typeof addedRaw === 'number' || (typeof addedRaw === 'string' && addedRaw.trim() !== '')
+      ? Number(addedRaw)
+      : undefined
+  const removedLines =
+    typeof removedRaw === 'number' || (typeof removedRaw === 'string' && removedRaw.trim() !== '')
+      ? Number(removedRaw)
+      : undefined
+  const diff =
+    typeof raw.f === 'string' ? raw.f.slice(0, 12000) : typeof raw.diff === 'string' ? raw.diff.slice(0, 12000) : undefined
   if (
     typeof id !== 'string' ||
     typeof operation !== 'string' ||
@@ -37,6 +52,7 @@ export function updateProgress(current: ToolProgress[], value: unknown): ToolPro
       'prepare',
       'build',
       'guardrail',
+      'credential',
     ].includes(operation)
   )
     return current
@@ -46,6 +62,9 @@ export function updateProgress(current: ToolProgress[], value: unknown): ToolPro
     path,
     state: state as ToolProgress['state'],
     message: progressMessage,
+    ...(Number.isFinite(addedLines) ? { addedLines } : {}),
+    ...(Number.isFinite(removedLines) ? { removedLines } : {}),
+    ...(diff ? { diff } : {}),
   }
   const found = current.findIndex((row) => row.id === id)
   if (found < 0) return [...current.slice(-199), safe]

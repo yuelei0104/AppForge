@@ -1,0 +1,60 @@
+event:progress
+data:{"i":"5a80c1cc-2579-407e-a56b-81ff5d0d67eb","o":"credential","p":"","s":"SUCCEEDED","m":"本次调用使用：DeepSeek · 我的 API Key（sk-****3716）"}
+
+data:{"d":"我先"}
+
+data:{"d":"查看"}
+
+data:{"d":"工程"}
+
+data:{"d":"目录"}
+
+data:{"d":"和"}
+
+data:{"d":"首页"}
+
+data:{"d":"文件"}
+
+data:{"d":"，"}
+
+data:{"d":"然后把"}
+
+data:{"d":"首页"}
+
+data:{"d":"主"}
+
+data:{"d":"标题"}
+
+data:{"d":"改为"}
+
+data:{"d":"「"}
+
+data:{"d":"Cr"}
+
+data:{"d":"ash"}
+
+data:{"d":" Test"}
+
+data:{"d":" One"}
+
+data:{"d":"」。"}
+
+data:{"d":"\n\n[选择工具] 读取目录\n\n"}
+
+data:{"d":"\n\n[选择工具] 读取文件\n\n"}
+
+event:progress
+data:{"i":"7ea9ac2a-3da3-4baa-83ba-76ecaf41e87c","o":"read_directory","p":"","s":"RUNNING","m":"正在处理"}
+
+event:progress
+data:{"i":"7ea9ac2a-3da3-4baa-83ba-76ecaf41e87c","o":"read_directory","p":"","s":"SUCCEEDED","m":"已完成"}
+
+data:{"d":"\n\n[工具调用] 读取目录 根目录\n\n"}
+
+event:progress
+data:{"i":"f067b112-e299-4fa2-a1e4-4e13323884b6","o":"read_file","p":"src/pages/HomePage.vue","s":"RUNNING","m":"正在处理"}
+
+event:progress
+data:{"i":"f067b112-e299-4fa2-a1e4-4e13323884b6","o":"read_file","p":"src/pages/HomePage.vue","s":"SUCCEEDED","m":"已完成"}
+
+data:{"d":"\n\n[工具调用] 读取文件 src/pages/HomePage.vue\n\n"}

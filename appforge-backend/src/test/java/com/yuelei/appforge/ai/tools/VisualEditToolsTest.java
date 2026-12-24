@@ -9,6 +9,7 @@ import com.yuelei.appforge.workspace.vue.ProjectTask;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.TextContent;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
@@ -150,7 +151,7 @@ class VisualEditToolsTest {
                     };
             new AiCodeGeneratorServiceFactory()
                     .vueProjectService(ToolManager.defaults().getAllTools(task), model)
-                    .edit("修改学校")
+                    .edit(TextContent.from("修改学校"))
                     .onPartialResponse(s -> {})
                     .onCompleteResponse(r -> complete.complete(r.aiMessage().text()))
                     .onError(complete::completeExceptionally)
@@ -158,6 +159,41 @@ class VisualEditToolsTest {
             assertEquals("修改完成", complete.get(5, TimeUnit.SECONDS));
             assertEquals(List.of("readDirectory", "readFile", "modifyFile"), calls);
             assertEquals("<p>新学校</p>", task.source("src/pages/Resume.vue"));
+        }
+    }
+
+    @Test
+    void vueTemplateSyntaxInUserPromptIsPassedToTheModelVerbatim() throws Exception {
+        try (var task =
+                new ProjectTask(
+                        Map.of("src/pages/Resume.vue", "<p>{{ order.qty }}</p>"), e -> {})) {
+            var complete = new CompletableFuture<String>();
+            var received = new java.util.concurrent.atomic.AtomicReference<String>();
+            StreamingChatModel model =
+                    new StreamingChatModel() {
+                        public void doChat(
+                                ChatRequest request, StreamingChatResponseHandler handler) {
+                            request.messages().stream()
+                                    .filter(dev.langchain4j.data.message.UserMessage.class::isInstance)
+                                    .map(dev.langchain4j.data.message.UserMessage.class::cast)
+                                    .findFirst()
+                                    .ifPresent(message -> received.set(message.singleText()));
+                            handler.onPartialResponse("修改完成");
+                            handler.onCompleteResponse(
+                                    ChatResponse.builder()
+                                            .aiMessage(AiMessage.from("修改完成"))
+                                            .build());
+                        }
+                    };
+            new AiCodeGeneratorServiceFactory()
+                    .vueProjectService(ToolManager.defaults().getAllTools(task), model)
+                    .edit(TextContent.from("请把 {{ order.qty }} 改成 2"))
+                    .onPartialResponse(s -> {})
+                    .onCompleteResponse(r -> complete.complete(r.aiMessage().text()))
+                    .onError(complete::completeExceptionally)
+                    .start();
+            assertEquals("修改完成", complete.get(5, TimeUnit.SECONDS));
+            assertEquals("请把 {{ order.qty }} 改成 2", received.get());
         }
     }
 
