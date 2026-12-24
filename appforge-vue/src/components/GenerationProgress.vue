@@ -89,9 +89,27 @@ const meta = computed(() => {
             </span>
             <span class="tool-call__action">{{ labels[item.operation] || '处理文件' }}</span>
             <code v-if="item.path" class="tool-call__path">{{ item.path }}</code>
+            <span
+              v-if="item.addedLines != null || item.removedLines != null"
+              class="tool-call__stat"
+              ><b class="plus">+{{ item.addedLines ?? 0 }}</b
+              ><b class="minus">-{{ item.removedLines ?? 0 }}</b></span
+            >
             <span class="tool-call__chevron">⌄</span>
           </summary>
           <div class="tool-call__body">
+            <div v-if="item.diff" class="tool-call__diff" aria-label="代码差异">
+              <code
+                v-for="(line, index) in item.diff.split('\n')"
+                :key="index"
+                :class="{
+                  'is-add': line.startsWith('+'),
+                  'is-del': line.startsWith('-'),
+                  'is-meta': line.startsWith('…'),
+                }"
+                >{{ line }}</code
+              >
+            </div>
             <div v-if="item.path">
               <span>文件</span><code>{{ item.path }}</code>
             </div>
@@ -287,6 +305,55 @@ const meta = computed(() => {
 .tool-call__body code {
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
+}
+.tool-call__stat {
+  display: inline-flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.tool-call__stat .plus {
+  color: var(--status-success);
+  font-weight: 600;
+}
+.tool-call__stat .minus {
+  color: var(--status-danger);
+  font-weight: 600;
+}
+.tool-call__diff {
+  display: grid;
+  max-height: 260px;
+  margin: 2px 0 7px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.6;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+.tool-call__diff code {
+  display: block;
+  min-width: max-content;
+  padding: 1px 8px;
+  color: var(--text-secondary);
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.tool-call__diff code.is-add {
+  color: #166534;
+  background: rgb(22 163 74 / 10%);
+}
+.tool-call__diff code.is-del {
+  color: #991b1b;
+  background: rgb(220 38 38 / 9%);
+}
+.tool-call__diff code.is-meta {
+  color: var(--text-muted);
+  font-style: italic;
 }
 .tool-call--error .tool-call__status,
 .tool-call--error .tool-call__action {

@@ -430,9 +430,23 @@ h2 {
 .settings-card :deep(.ant-alert) {
   margin-bottom: 16px;
 }
+.settings-main
+  section[aria-labelledby='profile-title']
+  :deep(.ant-form),
+.settings-main
+  section[aria-labelledby='password-title']
+  :deep(.ant-form) {
+  max-width: 440px;
+}
 .password-hint {
   margin: 14px 0 0;
   font-size: 12px;
+}
+.password-hint a {
+  color: var(--accent-brand);
+}
+.password-hint a:hover {
+  text-decoration: underline;
 }
 @media (max-width: 700px) {
   .account-settings {

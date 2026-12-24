@@ -6,16 +6,16 @@ import BasicLayout from '@/layouts/BasicLayout.vue'
   <a-config-provider
     :theme="{
       token: {
-        colorPrimary: '#18181B',
+        colorPrimary: '#1C1B19',
         colorInfo: '#2f3fa8',
-        colorSuccess: '#2f7d5a',
+        colorSuccess: '#16A34A',
         colorWarning: '#b7791f',
-        colorError: '#b23a2c',
-        colorText: '#18181B',
+        colorError: '#DC2626',
+        colorText: '#1C1B19',
         colorTextSecondary: '#52525B',
-        colorBorder: '#E5E2DC',
+        colorBorder: '#E6E2D8',
         colorBgBase: '#FFFFFF',
-        colorBgLayout: '#F3F1EC',
+        colorBgLayout: '#F7F5F0',
         borderRadius: 10,
         fontFamily:
           'Inter, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif',

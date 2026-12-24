@@ -134,9 +134,7 @@ function handleEdit(event: MouseEvent) {
           ><i />{{ statusLabel }}</span
         >
       </div>
-      <p class="app-card__description">
-        {{ app.description || '一个正在实现的想法，进入查看创作详情。' }}
-      </p>
+      <p v-if="app.description" class="app-card__description">{{ app.description }}</p>
       <div class="app-card__labels">
         <a-tag v-if="app.visibility === 'PRIVATE'">私有</a-tag
         ><a-tag v-for="tag in app.tags" :key="tag">{{ tag }}</a-tag>
@@ -364,7 +362,7 @@ function handleEdit(event: MouseEvent) {
   font-size: 7px;
   letter-spacing: 0.04em;
   pointer-events: none;
-  background: var(--forge-lime);
+  background: var(--action-primary-bg);
   border-radius: 3px;
 }
 
@@ -542,5 +540,46 @@ function handleEdit(event: MouseEvent) {
 
 .app-card__visit:hover {
   color: var(--forge-orange-deep);
+}
+.app-card__featured {
+  color: #fff;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  background: rgb(28 27 25 / 78%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+}
+.app-card__edit {
+  display: inline-grid;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  place-items: center;
+  color: var(--text-primary);
+  background: rgb(255 255 255 / 96%) !important;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease,
+    color 0.18s ease;
+}
+.app-card:hover .app-card__edit,
+.app-card:focus-within .app-card__edit {
+  opacity: 1;
+  transform: translateY(0);
+}
+.app-card__edit:hover {
+  color: var(--accent-brand) !important;
+}
+@media (hover: none) {
+  .app-card__edit {
+    opacity: 1;
+    transform: none;
+  }
 }
 </style>

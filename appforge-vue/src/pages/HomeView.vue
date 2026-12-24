@@ -93,6 +93,12 @@ const goodPageSize = 6
 const goodSearch = ref('')
 const goodTag = ref('')
 const myTag = ref('')
+const myStatus = ref<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL')
+const myStatusOptions = [
+  { value: 'ALL', label: '全部状态' },
+  { value: 'ONLINE', label: '已发布' },
+  { value: 'OFFLINE', label: '待发布' },
+]
 const discovery = ref<'featured' | 'public'>('featured')
 const goodLoading = ref(false)
 
@@ -152,6 +158,7 @@ async function fetchMyApps() {
       pageSize: myPageSize,
       searchText: mySearch.value.trim() || undefined,
       tag: myTag.value.trim() || undefined,
+      deploymentStatus: myStatus.value === 'ALL' ? undefined : myStatus.value,
     }
     const res = await listMyAppVoByPage(filters)
     if (res.data.code === 0 && res.data.data) {
@@ -264,7 +271,10 @@ onMounted(() => {
 <template>
   <main class="home-view">
     <section id="create-app" class="hero" aria-labelledby="creation-title">
-      <div class="hero__inner">
+      <div
+        class="hero__inner"
+        :class="{ 'hero__inner--single': isLoggedIn && myApps.length > 0 }"
+      >
         <div class="hero__copy">
           <div class="hero__eyebrow"><span />从提示词到可用的产品</div>
           <h1 id="creation-title" class="hero__title">把想法，<br /><span>锻造成产品。</span></h1>
@@ -321,7 +331,7 @@ onMounted(() => {
 
         </div>
 
-        <div class="hero__visual">
+        <div v-if="!isLoggedIn || !myApps.length" class="hero__visual">
           <HeroArtifact />
           <div class="hero__proof">
             <span><b>01</b> 描述需求</span>
@@ -377,6 +387,13 @@ onMounted(() => {
           allow-clear
           @search="handleMySearch"
         />
+        <a-select
+          v-model:value="myStatus"
+          class="status-filter"
+          :options="myStatusOptions"
+          aria-label="按发布状态筛选"
+          @change="handleMySearch"
+        />
         <a-input-search
           v-model:value="myTag"
           class="tag-filter"
@@ -416,9 +433,11 @@ onMounted(() => {
           v-else-if="!myLoading"
           class="empty-state"
           :description="
-            mySearch || myTag ? '没有找到符合条件的作品' : '还没有作品，先从一个想法开始吧'
+            mySearch || myTag || myStatus !== 'ALL'
+              ? '没有找到符合条件的作品'
+              : '还没有作品，先从一个想法开始吧'
           "
-          ><a-button v-if="!mySearch && !myTag" @click="focusPrompt"
+          ><a-button v-if="!mySearch && !myTag && myStatus === 'ALL'" @click="focusPrompt"
             >创建第一个应用</a-button
           ></a-empty
         >
@@ -442,28 +461,30 @@ onMounted(() => {
           <h2 id="discover-title" class="section__title">发现更多可能</h2>
           <p class="section__desc">看看其他创作者，把怎样的想法变成了现实。</p>
         </div>
-        <a-input-search
-          v-model:value="goodSearch"
-          class="section__search"
-          placeholder="搜索名称、描述或标签"
-          aria-label="搜索案例"
-          allow-clear
-          @search="handleGoodSearch"
-        />
       </div>
       <div class="discovery-filters">
-        <a-radio-group v-model:value="discovery" @change="handleGoodSearch"
-          ><a-radio-button value="featured">精选案例</a-radio-button
-          ><a-radio-button value="public">全部公开应用</a-radio-button></a-radio-group
-        >
-        <a-input-search
-          v-model:value="goodTag"
-          class="tag-filter"
-          placeholder="按标签精确筛选"
-          aria-label="筛选案例标签"
-          allow-clear
-          @search="handleGoodSearch"
-        />
+        <a-radio-group v-model:value="discovery" @change="handleGoodSearch">
+          <a-radio-button value="featured">精选案例</a-radio-button>
+          <a-radio-button value="public">全部公开应用</a-radio-button>
+        </a-radio-group>
+        <div class="section__filter-row">
+          <a-input-search
+            v-model:value="goodSearch"
+            class="section__search"
+            placeholder="搜索名称、描述或标签"
+            aria-label="搜索案例"
+            allow-clear
+            @search="handleGoodSearch"
+          />
+          <a-input-search
+            v-model:value="goodTag"
+            class="tag-filter"
+            placeholder="按标签精确筛选"
+            aria-label="筛选案例标签"
+            allow-clear
+            @search="handleGoodSearch"
+          />
+        </div>
       </div>
       <a-spin :spinning="goodLoading">
         <a-alert v-if="goodError" :message="goodError" type="warning" show-icon
@@ -949,8 +970,27 @@ onMounted(() => {
   width: 220px;
 }
 
+.status-filter {
+  width: 150px;
+}
+
+.section__filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
 .discovery-filters {
   justify-content: space-between;
+}
+
+.hero__inner--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hero__inner--single .hero__copy {
+  max-width: 760px;
 }
 
 .app-grid {
@@ -994,9 +1034,9 @@ onMounted(() => {
   place-items: center;
   width: 38px;
   height: 38px;
-  color: var(--forge-ink);
+  color: var(--accent-brand);
   font-size: 17px;
-  background: var(--forge-lime);
+  background: var(--accent-brand-soft);
   border-radius: 8px;
 }
 

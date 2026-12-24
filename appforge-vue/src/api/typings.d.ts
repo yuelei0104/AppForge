@@ -42,6 +42,7 @@ declare namespace API {
     visibility?: string
     featureStatus?: string
     generationStatus?: string
+    deploymentStatus?: string
   }
 
   type AppUpdateRequest = {

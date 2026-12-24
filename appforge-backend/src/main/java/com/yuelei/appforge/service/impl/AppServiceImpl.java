@@ -250,7 +250,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
     @Override
     public Page<AppVO> listFeaturedAppByPage(AppQueryRequest request) {
         return buildAppVOPage(
-                catalog.search(request, null, true, true),
+                catalog.search(request, null, true, true, true),
                 request.getPageNum(),
                 request.getPageSize());
     }
@@ -258,7 +258,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
     @Override
     public Page<AppVO> listPublicAppByPage(AppQueryRequest request) {
         return buildAppVOPage(
-                catalog.search(request, null, true, false),
+                catalog.search(request, null, true, false, true),
                 request.getPageNum(),
                 request.getPageSize());
     }

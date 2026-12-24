@@ -47,6 +47,7 @@ public class AppQueryRequest extends PageRequest implements Serializable {
     private String visibility;
     private String featureStatus;
     private String generationStatus;
+    private String deploymentStatus;
 
     private static final long serialVersionUID = 1L;
 }

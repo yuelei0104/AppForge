@@ -180,6 +180,15 @@ const generationSummary = computed(() => {
       ? 'AI 正在生成，请稍候'
       : '生成任务进行中，正在同步状态'
 })
+const versionLabel = computed(() => `v${app.value?.currentVersion ?? 0}`)
+const versionStatusLabel = computed(() => {
+  if (appLoading.value) return '加载中'
+  if (isGenerating.value || deployLoading.value) return '保存中'
+  if (app.value?.generationStatus === 'FAILED') return '生成失败'
+  if (app.value?.generationStatus === 'STOPPED') return '已停止'
+  if (app.value?.currentVersion) return '已保存'
+  return '待生成'
+})
 const liveFiles = ref<Record<string, string>>({})
 const deletedFiles = ref<Record<string, boolean>>({})
 const truncatedFiles = ref<Record<string, boolean>>({})
@@ -1225,13 +1234,25 @@ onBeforeUnmount(() => {
         </a-dropdown>
 
         <button
-          v-if="canManage && app?.currentVersion"
+          v-if="canManage"
           type="button"
           class="workspace-version"
+          :class="{
+            'workspace-version--busy': isGenerating || deployLoading,
+            'workspace-version--error':
+              app?.generationStatus === 'FAILED' || app?.generationStatus === 'STOPPED',
+            'workspace-version--idle':
+              !app?.currentVersion &&
+              !isGenerating &&
+              !deployLoading &&
+              !['FAILED', 'STOPPED'].includes(app?.generationStatus || ''),
+          }"
           title="查看版本历史"
           @click="historyOpen = true"
         >
-          v{{ app.currentVersion }}
+          <LoadingOutlined v-if="isGenerating || deployLoading" spin />
+          <i v-else class="workspace-version__dot" />
+          <span>{{ versionLabel }} · {{ versionStatusLabel }}</span>
         </button>
       </div>
 
@@ -1325,6 +1346,19 @@ onBeforeUnmount(() => {
                 <HistoryOutlined />
                 {{ statistics ? `对话 ${statistics.roundCount} 轮，点击刷新` : '加载对话统计' }}
               </a-menu-item>
+              <a-menu-item
+                v-if="
+                  isOwner &&
+                  !isGenerating &&
+                  latestUserMessage &&
+                  ['FAILED', 'STOPPED'].includes(app?.generationStatus || '')
+                "
+                key="retry"
+                :disabled="!historyLoaded || historyLoading"
+                @click="restoreLastPrompt"
+              >
+                <EditOutlined /> 编辑上次需求
+              </a-menu-item>
               <a-menu-divider />
               <a-menu-item
                 v-if="isOwner && activePanel === 'preview' && previewVisible"
@@ -1380,35 +1414,6 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <div
-      class="workspace-status"
-      :class="{
-        'workspace-status--busy': isGenerating || deployLoading,
-        'workspace-status--error': app?.generationStatus === 'FAILED',
-      }"
-      role="status"
-      aria-live="polite"
-    >
-      <LoadingOutlined v-if="isGenerating || deployLoading" spin /><CheckCircleOutlined
-        v-else-if="app?.currentVersion && app?.generationStatus !== 'FAILED'"
-      /><InfoCircleOutlined v-else /> <span>{{ generationSummary }}</span
-      ><span v-if="previewVisible && isGenerating" class="workspace-status__hint"
-        >右侧保留上次生成的预览</span
-      >
-      <a-button
-        v-if="
-          isOwner &&
-          !isGenerating &&
-          latestUserMessage &&
-          ['FAILED', 'STOPPED'].includes(app?.generationStatus || '')
-        "
-        type="link"
-        size="small"
-        :disabled="!historyLoaded || historyLoading"
-        @click="restoreLastPrompt"
-        >编辑上次需求</a-button
-      >
-    </div>
     <nav class="workspace-mobile-nav" aria-label="切换工作区">
       <button type="button" :aria-pressed="mobilePane === 'chat'" @click="mobilePane = 'chat'">
         对话与需求
@@ -2357,8 +2362,8 @@ onBeforeUnmount(() => {
     border-radius: 7px;
   }
   .workspace-mobile-nav button[aria-pressed='true'] {
-    color: var(--forge-ink);
-    background: var(--forge-lime);
+    color: var(--accent-brand);
+    background: var(--accent-brand-soft);
   }
   .app-chat-page__body {
     padding-bottom: 62px;
@@ -2982,6 +2987,29 @@ onBeforeUnmount(() => {
   .composer-mode-chip {
     max-width: 86px;
   }
+}
+
+
+.workspace-version {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.workspace-version__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--status-success);
+  border-radius: 50%;
+}
+.workspace-version--busy .workspace-version__dot {
+  background: var(--accent-brand);
+}
+.workspace-version--error .workspace-version__dot {
+  background: var(--status-danger);
+}
+.workspace-version--idle .workspace-version__dot {
+  background: var(--text-muted);
 }
 
 </style>

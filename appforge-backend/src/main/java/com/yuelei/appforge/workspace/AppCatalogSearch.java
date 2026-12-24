@@ -21,6 +21,15 @@ public class AppCatalogSearch {
 
     public Page<App> search(
             AppQueryRequest query, Long owner, boolean publicOnly, boolean featuredOnly) {
+        return search(query, owner, publicOnly, featuredOnly, false);
+    }
+
+    public Page<App> search(
+            AppQueryRequest query,
+            Long owner,
+            boolean publicOnly,
+            boolean featuredOnly,
+            boolean publishedOnly) {
         ThrowUtils.throwIf(query == null, ErrorCode.PARAMS_ERROR, "查询参数不能为空");
         int page = query.getPageNum(), size = query.getPageSize();
         ThrowUtils.throwIf(
@@ -34,8 +43,12 @@ public class AppCatalogSearch {
         if (owner != null) {
             where.append(" AND userId=?");
             args.add(owner);
+            if (StrUtil.isNotBlank(query.getDeploymentStatus()))
+                filter(where, args, "deploymentStatus", query.getDeploymentStatus());
         }
         if (publicOnly) where.append(" AND visibility='PUBLIC'");
+        if (publicOnly && publishedOnly)
+            where.append(" AND deploymentStatus='ONLINE' AND deployKey IS NOT NULL AND deployKey<>''");
         if (featuredOnly) where.append(" AND priority>=99");
         String text =
                 StrUtil.trimToEmpty(

@@ -1,21 +1,23 @@
 :root {
   /* Editorial Tech tokens */
-  --bg-canvas: #f3f1ec;
+  --bg-canvas: #f7f5f0;
   --bg-surface: #ffffff;
   --bg-subtle: #eae7e0;
   --bg-hover: #f8f7f4;
-  --border-subtle: rgb(24 24 27 / 8%);
+  --border-subtle: #e6e2d8;
   --border-strong: rgb(24 24 27 / 16%);
   --shadow-card: 0 2px 8px -2px rgb(24 24 27 / 5%), 0 1px 3px rgb(24 24 27 / 3%);
   --shadow-float:
     0 12px 32px -4px rgb(24 24 27 / 8%), 0 4px 12px -2px rgb(24 24 27 / 4%);
-  --text-primary: #18181b;
+  --text-primary: #1c1b19;
   --text-secondary: #52525b;
   --text-muted: #8e8e93;
-  --action-primary-bg: #18181b;
+  --action-primary-bg: #1c1b19;
   --action-primary-text: #ffffff;
   --accent-brand: #d95d39;
   --accent-brand-soft: rgb(217 93 57 / 10%);
+  --status-success: #16a34a;
+  --status-danger: #dc2626;
   --radius-container: 16px;
   --radius-control: 10px;
   --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
@@ -32,8 +34,8 @@
   --forge-orange-soft: var(--accent-brand-soft);
   --forge-lime: #d8ef7a;
   --forge-cobalt: #2f3fa8;
-  --forge-green: #2f7d5a;
-  --forge-red: #b23a2c;
+  --forge-green: var(--status-success);
+  --forge-red: var(--status-danger);
 
   --forge-accent: var(--accent-brand);
   --forge-accent-soft: var(--forge-orange-soft);
@@ -83,8 +85,8 @@ html {
   scroll-padding-top: 88px;
 }
 ::selection {
-  color: var(--forge-ink);
-  background: var(--forge-lime);
+  color: var(--text-primary);
+  background: var(--accent-brand-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {

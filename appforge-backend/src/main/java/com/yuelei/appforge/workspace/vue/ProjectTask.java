@@ -153,6 +153,21 @@ public final class ProjectTask implements AutoCloseable {
         progress.accept(new GenerationProgress(id, operation, path, state, message));
     }
 
+    public void event(
+            String id,
+            String operation,
+            String path,
+            String state,
+            String message,
+            int addedLines,
+            int removedLines,
+            String diff) {
+        check();
+        progress.accept(
+                new GenerationProgress(
+                        id, operation, path, state, message, addedLines, removedLines, diff));
+    }
+
     public synchronized String directory() {
         check();
         listed = true;
