@@ -271,10 +271,7 @@ onMounted(() => {
 <template>
   <main class="home-view">
     <section id="create-app" class="hero" aria-labelledby="creation-title">
-      <div
-        class="hero__inner"
-        :class="{ 'hero__inner--single': isLoggedIn && myApps.length > 0 }"
-      >
+      <div class="hero__inner">
         <div class="hero__copy">
           <div class="hero__eyebrow"><span />从提示词到可用的产品</div>
           <h1 id="creation-title" class="hero__title">把想法，<br /><span>锻造成产品。</span></h1>
@@ -331,7 +328,7 @@ onMounted(() => {
 
         </div>
 
-        <div v-if="!isLoggedIn || !myApps.length" class="hero__visual">
+        <div class="hero__visual">
           <HeroArtifact />
           <div class="hero__proof">
             <span><b>01</b> 描述需求</span>
